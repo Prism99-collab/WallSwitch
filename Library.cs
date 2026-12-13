@@ -1,0 +1,149 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Windows.Media.Imaging;
+using System.Threading.Tasks;
+using Windows.Storage;
+using Windows.Storage.FileProperties;
+using System.Runtime.InteropServices.WindowsRuntime;
+
+namespace WallSwitch;
+
+public class Rotation
+{
+    public int Fps { get; set; }
+    public int Sound { get; set; } = -1;
+    public int Transition { get; set; }
+    public int Duration { get; set; } = -1;
+    public int Curve { get; set; }
+    public string FadeColor { get; set; } = "#171821";
+    public string? Current { get; set; }
+    public bool Countdown { get; set; } = true;
+    public bool Randomize { get; set; }
+    public bool Running { get; set; }
+    public bool OnlyStars { get; set; }
+    public int Minutes { get; set; } = 15;
+    public int VideoFit { get; set; } = 1;
+    public int Fit { get; set; }
+    public List<string>? Playlist { get; set; }
+    public List<string> Remaining { get; set; } = new();
+    public bool Independent { get; set; }
+    internal DateTime Due;
+    internal TimeSpan Left;
+    internal readonly Stack<string> History = new();
+    internal readonly System.Threading.SemaphoreSlim Gate = new(1);
+    internal System.Threading.CancellationTokenSource? Change;
+    internal bool Busy => Change != null;
+    internal string? Warm;
+    internal System.Windows.Media.Imaging.BitmapImage? Ready;
+    public Rotation Copy() => new() { Fps = Fps, Sound = Sound, Transition = Transition, Duration = Duration, Curve = Curve, FadeColor = FadeColor, Current = Current, Randomize = Randomize, OnlyStars = OnlyStars, Minutes = Minutes, VideoFit = VideoFit, Fit = Fit, Countdown = Countdown, Playlist = Playlist?.ToList() };
+    public List<string> Candidates(Library l) => (Playlist ?? l.Files).Where(f => !OnlyStars || l.Hearts.Contains(f)).Distinct().ToList();
+    public string? Peek(List<string> pool)
+    {
+        if (pool.Count == 0) return null;
+        if (pool.Count == 1) return pool[0];
+        if (!Randomize) return pool[((Current == null ? -1 : pool.IndexOf(Current)) + 1) % pool.Count];
+        var included = pool.ToHashSet(); Remaining.RemoveAll(f => f == Current || !included.Contains(f));
+        if (Remaining.Count == 0)
+        {
+            Remaining = pool.Where(f => f != Current).ToList();
+            Random.Shared.Shuffle(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(Remaining));
+        }
+        return Remaining[0];
+    }
+    public string? Next(List<string> pool)
+    {
+        var file = Peek(pool); if (Randomize && file != null) Remaining.Remove(file); return file;
+    }
+    internal void Reset() { Due = DateTime.UtcNow.AddMinutes(Minutes); Left = default; Ready = null; Warm = null; }
+}
+public partial class Library : Rotation
+{
+    public Dictionary<string, Rotation> Displays { get; set; } = new();
+    public bool Glass { get; set; }
+    public string? Buttons { get; set; }
+    public string? Highlights { get; set; }
+    public string Tint { get; set; } = "#252338";
+    public int Blur { get; set; } = 16;
+    public int TintAmount { get; set; } = 42;
+    public int Transparency { get; set; } = 38;
+    public static string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WallSwitch");
+    public static readonly string Assets = Path.Combine(AppContext.BaseDirectory, "Assets");
+    static string Config => Path.Combine(Root, "library.json");
+    public List<string> Files { get; set; } = new();
+    public List<string> Hearts { get; set; } = new();
+    public string? Selected { get; set; }
+    public bool Animate { get; set; } = true;
+    public bool PauseFull { get; set; } = true;
+    public bool PauseBattery { get; set; } = true;
+    public bool FocusAudio { get; set; } = true;
+    public bool Compact { get; set; }
+    public bool ShowTray { get; set; } = true;
+    public int Fade { get; set; } = 700;
+    public int Volume { get; set; }
+    public int Palette { get; set; }
+    public int Idle { get; set; }
+    public string? FolderPath { get; set; }
+    public Dictionary<string, string> Pins { get; set; } = new();
+    public bool ResumeLive { get; set; }
+    public bool Battery { get; set; } = true;
+    public bool Tray { get; set; } = true;
+    public static string Resolve(string file) => Path.IsPathRooted(file) ? file : Path.Combine(Assets, file);
+    public static bool Video(string? file) => Path.GetExtension(file)?.ToLowerInvariant() is ".mp4" or ".m4v" or ".mov" or ".wmv" or ".avi" or ".gif" or ".mkv" or ".webm" or ".hevc" or ".av1";
+    public static bool Supported(string file) => Video(file) || Path.GetExtension(file).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".bmp" or ".tif" or ".tiff" or ".webp" or ".jfif";
+    public static Library Load()
+    {
+        if (!File.Exists(Config)) return new() { Files = Directory.GetFiles(Assets, "*.jpg").Select(f => Path.GetFileName(f)).OrderBy(f => f != "Ember Ridge.jpg").ToList() };
+        Library l;
+        try { l = JsonSerializer.Deserialize<Library>(File.ReadAllText(Config)) ?? throw new JsonException(); }
+        catch (JsonException) when (File.Exists(Config + ".bak")) { l = JsonSerializer.Deserialize<Library>(File.ReadAllText(Config + ".bak"))!; File.Copy(Config, Config + ".damaged", true); File.Copy(Config + ".bak", Config, true); }
+        l.VideoFit = Math.Clamp(l.VideoFit, 0, 2);
+        l.Fit = Math.Clamp(l.Fit, 0, 2);
+        l.Minutes = Math.Clamp(l.Minutes, 1, 1440);
+        return l;
+    }
+    string? lastSave;
+    public void Save()
+    {
+        var json = JsonSerializer.Serialize(this);
+        if (json == lastSave) return;
+        Directory.CreateDirectory(Root);
+        File.WriteAllText(Config + ".tmp", json);
+        if (File.Exists(Config)) File.Replace(Config + ".tmp", Config, Config + ".bak"); else File.Move(Config + ".tmp", Config); lastSave = json;
+    }
+    public List<string> Pool() => Files.Where(f => (!OnlyStars || Hearts.Contains(f)) && File.Exists(Resolve(f))).ToList();
+    public static BitmapImage Decode(Stream stream, int width)
+    {
+        var b = new BitmapImage();
+        b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad;
+        b.StreamSource = stream;
+        b.DecodePixelWidth = width;
+        b.EndInit(); b.Freeze(); return b;
+    }
+    public static BitmapImage Read(string file, int width)
+    {
+        using var stream = File.OpenRead(Resolve(file));
+        return Decode(stream, width);
+    }
+    public static async Task<BitmapImage?> Thumb(string file, System.Threading.CancellationToken token = default)
+    {
+        if (!Video(file)) return await Task.Run(() => Read(file, 320), token);
+        var sf = await StorageFile.GetFileFromPathAsync(await Workshop.Render(Resolve(file), new(), 0, true, token));
+        using var thumb = await sf.GetThumbnailAsync(ThumbnailMode.VideosView, 320).AsTask(token);
+        if (thumb == null) return null;
+        using var s = thumb.AsStreamForRead();
+        return Decode(s, 320);
+    }
+    public static string Export(string file, bool forLock = false)
+    {
+        var b = Read(file, 0);
+        Directory.CreateDirectory(Root);
+        var dest = Path.Combine(Root, forLock ? "lock.png" : "desktop.png");
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(b));
+        using var output = File.Create(dest); encoder.Save(output);
+        return dest;
+    }
+}

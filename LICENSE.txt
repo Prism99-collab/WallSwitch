@@ -1,0 +1,36 @@
+WallSwitch License
+Copyright (c) 2026 Prism99-collab. All rights reserved.
+
+1. Using the app
+
+You may download the official, unmodified WallSwitch releases from
+https://github.com/Prism99-collab/WallSwitch and install, run and update
+them free of charge on devices you own or manage. You may keep a backup
+copy for that purpose. You may share a link to the official download page.
+
+2. Source code and redistribution
+
+The source is public for inspection. No permission is granted to reuse
+WallSwitch code in another project, modify it, make derivative works,
+redistribute the source or binaries, sublicense, rebrand or sell them.
+These uses require prior written permission from the copyright holder.
+
+This license does not limit rights granted by the applicable GitHub Terms
+of Service, including viewing and forking this public repository within
+GitHub, or rights that cannot be restricted under applicable law.
+All rights not expressly granted are reserved.
+
+3. Your content and third-party components
+
+Your wallpapers and personal files remain yours. Third-party components,
+including Manrope fonts and Microsoft runtime components, retain their
+own licenses. See Assets/OFL.txt and the notices included with the app.
+
+4. Warranty and liability
+
+WallSwitch is provided as is, without warranties of any kind, to the extent
+permitted by applicable law. To that extent, the copyright holder is not
+liable for loss or damages resulting from use of the software.
+
+For permission to use the code beyond these terms, contact the copyright
+holder through the official GitHub repository.

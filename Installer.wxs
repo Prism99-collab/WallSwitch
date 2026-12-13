@@ -1,0 +1,60 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="WallSwitch" Manufacturer="Prism99-collab" Version="$(Version)" Language="1033"
+           UpgradeCode="1B7F5A77-8785-4A7A-87E1-3D68E5752EBE" Scope="perUser" InstallerVersion="500">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of WallSwitch is installed." Schedule="afterInstallInitialize"/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="mszip"/>
+    <Icon Id="WallSwitch.ico" SourceFile="Assets\app.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="WallSwitch.ico"/>
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Prism99-collab/WallSwitch"/>
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserPrograms" Name="Programs">
+        <Directory Id="APPDIR" Name="WallSwitch">
+          <Component Id="Application" Guid="0e88001e-c6da-42bd-aff9-e4616d4502$(Suffix)">
+            <File Id="WallSwitchExe" Source="$(Stage)\WallSwitch.exe"/>
+            <File Source="$(Stage)\README.md"/>
+            <File Source="$(Stage)\LICENSE.txt"/>
+            <File Source="$(Stage)\Northern Drift.mp4"/>
+            <Shortcut Id="LaunchShortcut" Directory="ProgramMenuFolder" Name="WallSwitch" Target="[#WallSwitchExe]" WorkingDirectory="APPDIR" Icon="WallSwitch.ico"/>
+            <RegistryValue Root="HKCU" Key="Software\Prism99-collab\WallSwitch" Name="Location" Type="string" Value="[APPDIR]" KeyPath="yes"/>
+            <RemoveFolder Id="RemoveApp" On="uninstall"/>
+          </Component>
+          <Directory Id="ASSETDIR" Name="Assets">
+            <Component Id="Artwork" Guid="75c70f07-17ad-4812-b054-04af19be7e$(Suffix)">
+              <File Source="$(Stage)\Assets\OFL.txt"/>
+              <File Source="$(Stage)\Assets\Blue Hour.jpg"/>
+              <File Source="$(Stage)\Assets\Ember Ridge.jpg"/>
+              <File Source="$(Stage)\Assets\Jade Valley.jpg"/>
+              <File Source="$(Stage)\Assets\Orchid Haze.jpg"/>
+              <RegistryValue Root="HKCU" Key="Software\Prism99-collab\WallSwitch" Name="Assets" Type="string" Value="[ASSETDIR]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveArt" On="uninstall"/>
+            </Component>
+          </Directory>
+          <Directory Id="NOTICEDIR" Name="Notices">
+            <Component Id="Attribution" Guid="bfb4acb2-1ddc-4db6-9433-a794bf77b1$(Suffix)">
+              <File Source="$(Stage)\Notices\DotNet.txt"/>
+              <File Source="$(Stage)\Notices\WindowsDesktop.txt"/>
+              <File Source="$(Stage)\Notices\ThirdParty.txt"/>
+              <RegistryValue Root="HKCU" Key="Software\Prism99-collab\WallSwitch" Name="Notices" Type="string" Value="[NOTICEDIR]" KeyPath="yes"/>
+              <RemoveFolder Id="RemoveNotices" On="uninstall"/>
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder"/>
+    <Feature Id="Main" Title="WallSwitch" Level="1">
+      <ComponentRef Id="Application"/>
+      <ComponentRef Id="Artwork"/>
+      <ComponentRef Id="Attribution"/>
+    </Feature>
+    <ui:WixUI Id="WixUI_Minimal"/>
+    <WixVariable Id="WixUILicenseRtf" Value="bin\license.rtf"/>
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Open WallSwitch"/>
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1"/>
+    <Property Id="WixShellExecTarget" Value="[#WallSwitchExe]"/>
+    <CustomAction Id="OpenWallSwitch" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixShellExec" Execute="immediate" Return="check"/>
+    <UI>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="OpenWallSwitch" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" Order="1"/>
+    </UI>
+  </Package>
+</Wix>
