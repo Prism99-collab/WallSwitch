@@ -129,7 +129,10 @@ public partial class MainWindow
                 Row("\uE72E", "Lock screen", "Choose a still image from the library or change Windows Spotlight.", Btn("Personalize", () => Launch("ms-settings:lockscreen")));
                 break;
             case 4:
-                Section("WallSwitch " + typeof(MainWindow).Assembly.GetName().Version!.ToString(3)); SystemOptions();
+                Section("WallSwitch " + UpdateFeed.Current);
+                UpdateSettings();
+                Section("System");
+                SystemOptions();
                 Row("\uE8B7", "Library health", "Check for missing links, duplicates and unreadable media.", Btn("Check library", Health));
                 Row("\uE9D9", "Diagnostics", "Review connected displays, memory use and recent playback errors.", Btn("Diagnostics", Diagnostics));
                 Row("\uE7F4", "Display settings", "Adjust resolution, scaling and display arrangement in Windows.", Btn("Open settings", () => Launch("ms-settings:display")));

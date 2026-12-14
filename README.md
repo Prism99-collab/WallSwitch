@@ -12,9 +12,11 @@ I wanted a still photo on one monitor and a playlist of live wallpapers on the o
 2. Open **WallSwitch** from Start. Pick one of the four included landscapes, or drop in your own photos and videos.
 3. Choose a display at the top and click **Set**. You can also drag a card straight onto a display button.
 
-**Already using WallSwitch?** Exit it from the system tray and run the latest installer. Your library and display settings stay in place. If you use **Start with Windows**, WallSwitch starts quietly in the tray. Open it from Start or double-click its tray icon to see the library.
+**Already using WallSwitch?** From version 1.1.0, open **Settings → System → Check for updates** or click **Update available** in the title bar. Choose **Install & restart** when you're ready. WallSwitch checks the signed release information and the download before closing. It keeps your library, display settings and installation type. Portable users need write access to the app folder.
 
-Windows 10 build 19041 or later and Windows 11 are supported targets. The installer includes the .NET runtime and installs for your Windows account. This release is unsigned, so Windows may show an unknown-publisher warning. Download from this repository and check the [SHA-256 hashes](https://github.com/Prism99-collab/WallSwitch/releases/latest/download/SHA256SUMS.txt) if you're unsure.
+Version 1.0.x needs one last manual upgrade. Exit WallSwitch from the tray, then run the latest installer or extract the new portable ZIP into your existing app folder. Leave your Data folder and portable.flag in place if you use them.
+
+Windows 10 build 19041 or later and Windows 11 are supported targets. The installer includes the .NET runtime and installs for your Windows account. The installer has no Windows code-signing certificate, so Windows may show an unknown-publisher warning. Download from this repository and check the [SHA-256 hashes](https://github.com/Prism99-collab/WallSwitch/releases/latest/download/SHA256SUMS.txt) if you're unsure.
 
 **Prefer a ZIP?** Extract the whole folder and open WallSwitch.exe. Leave the Assets folder in place. For a quick video test, drop the included Northern Drift.mp4 into the library.
 
@@ -43,6 +45,8 @@ Photos and standard Windows-compatible MP4 files work out of the box. Studio, cu
 - **Moving to another PC?** Export a backup in Settings → System. It includes your settings and file links. Copy the media separately.
 
 ## Your files and privacy
+
+WallSwitch asks GitHub for the latest stable version at startup and daily while running. Failed checks retry after an hour. GitHub receives your IP address and WallSwitch version. No wallpaper or library data is sent. Turn off **Check automatically** in Settings → System to check only when you choose.
 
 Your library stays on your PC. WallSwitch stores settings, cached renders and optional diagnostic logs in %LOCALAPPDATA%\WallSwitch. Online weather and daylight are off by default. If enabled, coordinates rounded to three decimal places go to [Open-Meteo](https://open-meteo.com/en/docs) every 30 minutes. Foreground app rules match process names locally.
 

@@ -19,7 +19,9 @@ To test without replacing existing release packages, run `./Installer.ps1 -Outpu
 
 ## Distribution
 
-Upload all three MSI files, all three ZIP files and SHA256SUMS.txt to a draft release. Check the uploaded digests against the local files before publishing. Keep the asset names stable for the website and README. Confirm that the website shows the new version and the download links resolve to the right tag.
+Use PowerShell 7 on the release account. Increment the three-part project version and matching four-part manifest version. Run `./build.ps1 -OutputDirectory bin/candidate` followed by `./Installer.ps1 -OutputDirectory bin/candidate -SignUpdates`. Signing requires all six packages and the original Windows user CNG key `WallSwitch.UpdateSigning.v1`. Keep an encrypted offline backup of the key separate from the repository. The app trusts the public key in UpdateKey.txt. A different key requires a planned trust migration. The update signature is separate from Windows Authenticode.
+
+Upload all three MSI files, all three ZIP files, SHA256SUMS.txt and **WallSwitch-update.json** to a draft GitHub release tagged `vMAJOR.MINOR.PATCH`. Rebuild the signed metadata if any package changes. Check the uploaded digests against the local files before publishing. Use a short plain-text first paragraph for the in-app release summary. Keep the asset names stable and mark the stable release as latest. Confirm that the website shows the new version and the download links resolve to the right tag. Check the offer from a previous updater-enabled build, including installation, relaunch, shortcut preference and library preservation. Older 1.0.x builds require a manual upgrade.
 
 The V1 release distributes MSI and ZIP packages. The MSIX and App Installer workflow below is optional.
 

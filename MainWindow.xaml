@@ -11,6 +11,8 @@
  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
  <Path Data="M0,24 L10,4 Q12,0 15,4 L19,12 L15,20 L13,16 L9,24 Z M14,24 L24,4 Q26,0 29,4 L39,24 L30,24 L26.5,16 L23,24 Z" Fill="{DynamicResource Accent}" VerticalAlignment="Center"/>
  <TextBlock Text="WallSwitch" FontSize="22" VerticalAlignment="Center" FontFamily="{StaticResource Bold}" Margin="10,0"/>
+ <Button x:Name="UpdateNotice" Visibility="Collapsed" WindowChrome.IsHitTestVisibleInChrome="True" Click="OpenUpdates"
+   Foreground="{DynamicResource Accent}" Background="{DynamicResource Selection}" Margin="6,0,0,0" Height="32" Content="Update available"/>
  </StackPanel>
  <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
  <Button x:Name="WorkspaceButton" Click="Workspace" Background="Transparent" ToolTip="Studio, automation and desktop tools" Content="Workspace" Margin="0,0,8,0"/>

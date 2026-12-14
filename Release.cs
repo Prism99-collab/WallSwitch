@@ -120,6 +120,7 @@ public partial class MainWindow
     void StartRelease()
     {
         if (testing) return;
+        StartUpdates();
         WatchFolder();
         if (lib.Widgets.Count > 0) ApplyWidgets();
         if (lib.Style == 4 && Effective(KeyFor(System.Windows.Forms.Screen.PrimaryScreen?.DeviceName ?? "")).Current is string file) WallpaperColor(file);
@@ -131,6 +132,7 @@ public partial class MainWindow
     }
     void StopRelease()
     {
+        StopUpdates();
         if (hotHandle != 0) UnregisterHotKey(hotHandle, 420);
         watcher?.Dispose(); watcher = null; peakTimer.Stop(); if (!statsBusy) sensors.Dispose(); flyout?.Close(); proofRequest?.Cancel();
     }

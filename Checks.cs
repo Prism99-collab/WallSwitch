@@ -145,6 +145,13 @@ public partial class MainWindow
                     Check(w.displayEvent == 0, "redundant display updates");
                     w.EditPlaylist(w, new()); Check(w.Rows.Children.Count > 1, "playlist editor"); w.Back(w, new()); w.Preferences(5); await Task.Delay(400); Snapshot("appearance"); w.Preferences(0); await Task.Delay(450); Snapshot("prefs");
                     for (int i = 1; i <= 4; i++) w.Preferences(i);
+                    Check(l.AutomaticUpdates && w.updateAction?.Content as string == "Check for updates", "update preferences");
+                    w.offer = new(new Version(2, 0, 0), "example", 100, [], "New features", []);
+                    w.PaintUpdate(); w.UpdateLayout();
+                    Check(w.UpdateNotice.IsVisible && w.updateAction?.Content as string == "Install & restart" &&
+                        w.updateNotes!.IsVisible && w.updateProgress!.Visibility == Visibility.Collapsed, "update offer");
+                    w.offer = null; w.PaintUpdate();
+                    Check(!w.UpdateNotice.IsVisible, "dismiss offer");
                     w.Displays(w, new()); await Task.Delay(450); Snapshot("displays"); w.Back(w, new()); await Task.Delay(400);
                     Check(w.Scroll.ScrollableHeight == 0, "card sizing");
                     var f = l.Files[0];

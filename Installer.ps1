@@ -1,4 +1,4 @@
-param([string[]]$Architectures=@('x64','arm64','x86'),[string]$TestVersion,[string]$OutputDirectory='release')
+param([string[]]$Architectures=@('x64','arm64','x86'),[string]$TestVersion,[string]$OutputDirectory='release',[switch]$SignUpdates)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $null=New-Item -ItemType Directory -Path $OutputDirectory -Force
@@ -65,3 +65,7 @@ foreach($arch in $Architectures){
 }
 if($TestVersion){return}
 Get-ChildItem -LiteralPath $OutputDirectory -File |Where-Object { $_.Name -like "WallSwitch-win-*.zip" -or $_.Name -like "WallSwitch-Setup-*.msi" }|Sort-Object Name|Get-FileHash|ForEach-Object {"$($_.Hash)  $(Split-Path $_.Path -Leaf)"}|Set-Content (Join-Path $OutputDirectory SHA256SUMS.txt) -Encoding Ascii
+if ($SignUpdates) {
+    if (($Architectures | Sort-Object) -join ',' -ne 'arm64,x64,x86') { throw 'Sign a complete release only.' }
+    & "$PSScriptRoot/SignUpdates.ps1" -Directory $OutputDirectory
+}

@@ -10,6 +10,7 @@ function Invoke-WallSwitchCheck([string]$Flag,[string]$File){
     if($proc.ExitCode -ne 0 -or $log -notmatch 'PASS' -or $log -match 'Exception|pending'){throw "$Flag failed"}
 }
 Invoke-WallSwitchCheck '--startup-check' 'Tools/startup-test.txt'
+Invoke-WallSwitchCheck '--update-checks' 'Tools/update-test.txt'
 Invoke-WallSwitchCheck '--test' 'Tools/test.txt'
 if($TwoDisplays){
     Invoke-WallSwitchCheck '--display-check' 'Tools/display-test.txt'

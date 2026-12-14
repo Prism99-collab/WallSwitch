@@ -21,12 +21,18 @@ public partial class MainWindow : Window
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--apply-update")
+        {
+            Environment.ExitCode = args.Length == 2 && int.TryParse(args[1], out var pid) ? UpdateInstaller.Apply(pid) : 1;
+            return;
+        }
         Forms.Application.SetHighDpiMode(Forms.HighDpiMode.PerMonitorV2);
         if (File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.flag"))) Root = Path.Combine(AppContext.BaseDirectory, "Data");
         if (args.FirstOrDefault() == "--clips") { CheckClips(args.Skip(1).ToArray()); return; }
         if (args.Contains("--display-check")) { CheckDisplays(); return; }
         if (args.Contains("--stress")) { Stress(); return; }
         if (args.Contains("--startup-check")) { CheckStartup(); return; }
+        if (args.Contains("--update-checks")) { CheckUpdates(); return; }
         if (args.Contains("--test")) { RunChecks(); return; }
         if (args.Length == 2 && args[0] == "--restart" && int.TryParse(args[1], out var parent)) try { using var previous = Process.GetProcessById(parent); previous.WaitForExit(6000); } catch (ArgumentException) { }
         bool trayStart = args.Contains("--tray");
