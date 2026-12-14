@@ -17,7 +17,14 @@ public partial class MainWindow
     static readonly Stretch[] Stretches = { Stretch.UniformToFill, Stretch.Uniform, Stretch.Fill };
     static Brush Ink(string color) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
     Brush PanelBrush => (Brush)Resources["Surface"];
-    TextBlock Text(string s, double size = 14, Brush? color = null, bool bold = false) => new() { Text = s, FontSize = size, Foreground = color ?? Brushes.White, FontFamily = bold ? (FontFamily)Resources["Bold"] : FontFamily, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    TextBlock Text(string s, double size = 14, Brush? color = null, bool bold = false)
+    {
+        var text = new TextBlock { Text = s, FontSize = size, FontFamily = bold ? (FontFamily)Resources["Bold"] : FontFamily, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        if (color == null || color == Muted || color == Accent)
+            text.SetResourceReference(TextBlock.ForegroundProperty, color == null ? "BodyInk" : color == Muted ? "Muted" : "Accent");
+        else text.Foreground = color;
+        return text;
+    }
     TextBlock Glyph(string s) { var t = Text(s, 16); t.FontFamily = new FontFamily("Segoe MDL2 Assets"); t.Margin = new Thickness(0, 0, 10, 0); return t; }
     Button Btn(object content, Action action) { var b = new Button { Content = content }; b.Click += (_, _) => action(); return b; }
     void Reveal(UIElement el)
@@ -56,7 +63,7 @@ public partial class MainWindow
     }
     void Setup()
     {
-        InitTransport(); glassTimer.Tick += (_, _) => DrawGlass(false); IsVisibleChanged += (_, _) => UpdateGlass();
+        InitTransport(); glassTimer.Tick += (_, _) => DrawGlass(false); IsVisibleChanged += (_, _) => RefreshVisibility();
         Palette();
         SmoothWheel(PageScroll);
         Scroll.PreviewMouseWheel += (_, e) =>
@@ -104,7 +111,7 @@ public partial class MainWindow
         for (int i = 0; i < 3; i++)
         {
             var b = (Button)FitButtons.Children[i]; bool active = i == (Video(selected) ? Active.VideoFit : Active.Fit);
-            b.Background = active ? (Brush)Resources["Selection"] : Ink("#272933");
+            b.Background = active ? (Brush)Resources["Selection"] : ControlFill;
             ((System.Windows.Shapes.Path)((StackPanel)b.Content).Children[0]).Stroke = active ? Accent : Muted;
         }
         DisplayCount.Text = Forms.Screen.AllScreens.Length.ToString();
@@ -127,7 +134,7 @@ public partial class MainWindow
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Z) { UndoChange(); e.Handled = true; return; }
         if (e.Key == Key.Left || e.Key == Key.Right) { Browse(e.Key == Key.Left ? -1 : 1); e.Handled = true; }
     }
-    ContextMenu DarkMenu() => new() { Style = (Style)Resources[typeof(ContextMenu)], ItemContainerStyle = (Style)Resources["Item"] };
+    ContextMenu DarkMenu() => new() { Resources = new ResourceDictionary { MergedDictionaries = { Resources } }, Style = (Style)Resources[typeof(ContextMenu)], ItemContainerStyle = (Style)Resources["Item"] };
     void RevealFile(string f) { if (File.Exists(Resolve(f))) Process.Start("explorer.exe", "/select,\"" + Resolve(f) + "\""); else Say("Source file unavailable."); }
     void More(object s, RoutedEventArgs e) => Options(s, new[] { "Add folder", "Show selected file", "Restore gallery", "Undo wallpaper change", "Library health", "Diagnostics", "Exit WallSwitch" }, async i =>
     {

@@ -34,6 +34,7 @@ public partial class MainWindow
         lib.Buttons ??= fallback; lib.Highlights ??= fallback;
         var button = Parse(lib.Buttons); var highlight = Safe(Parse(lib.Highlights));
         Resources["Accent"] = new SolidColorBrush(highlight);
+        Resources["OverlayAccent"] = Resources["Accent"];
         Resources["ButtonColor"] = new SolidColorBrush(button);
         Resources["OnButton"] = Light(button) > .179 ? Brushes.Black : Brushes.White;
         Resources["Selection"] = Alpha(highlight, .15);
@@ -55,11 +56,11 @@ public partial class MainWindow
         void ColorRow(string title, string initial, Action<string> save)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            var hex = new TextBox { Text = initial, Width = 88, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(7, 5, 7, 5), Background = Ink("#161722"), Foreground = Brushes.White, CaretBrush = Brushes.White, BorderThickness = new Thickness(0), MaxLength = 7 };
+            var hex = new TextBox { Text = initial, Width = 88, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(7, 5, 7, 5), Background = ControlFill, Foreground = this.Foreground, CaretBrush = this.Foreground, BorderThickness = new Thickness(0), MaxLength = 7 };
             void ChangeColor(string value)
             {
                 if (!System.Text.RegularExpressions.Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$")) { hex.Foreground = Brushes.Salmon; return; }
-                hex.Foreground = Brushes.White; hex.Text = value.ToUpperInvariant(); save(hex.Text); Palette(); Save();
+                hex.Foreground = Foreground; hex.Text = value.ToUpperInvariant(); save(hex.Text); Palette(); Save();
             }
             foreach (var swatch in colors)
             {
@@ -74,7 +75,7 @@ public partial class MainWindow
                 using var dialog = new Forms.ColorDialog { FullOpen = true, Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B) };
                 if (dialog.ShowDialog() == Forms.DialogResult.OK) ChangeColor($"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}");
             }); pick.Margin = new Thickness(8, 0, 0, 0); row.Children.Add(pick);
-            Row("\uE790", title, title == "Highlights" ? "Dark highlights are lifted for legibility." : "Choose a swatch or enter a HEX value.", row);
+            Row("\uE790", title, title == "Highlights" ? "Highlight contrast adjusts to the theme." : "Choose a swatch or enter a HEX value.", row);
         }
         ColorRow("Buttons", lib.Buttons!, s => lib.Buttons = s); ColorRow("Highlights", lib.Highlights!, s => lib.Highlights = s); ColorRow("Glass tint", lib.Tint, s => lib.Tint = s);
         Section("Glass finish");
@@ -95,6 +96,13 @@ public partial class MainWindow
     bool glassBusy;
     int pressure, glassGeneration;
     DateTime coolUntil;
+    void UpdateGlassMotion()
+    {
+        bool animate = glassPlayer != null && !InBackground && !exiting && !sessionLocked && lib.Glass &&
+            lib.Animate && SystemParameters.ClientAreaAnimation && !BatteryPower && DateTime.UtcNow >= coolUntil &&
+            pins.Values.Append(live).Any(win => win?.Content is VideoSurface { Paused: false } s && s.Player == glassPlayer);
+        if (glassTimer.IsEnabled != animate) glassTimer.IsEnabled = animate;
+    }
     void UpdateGlass(bool force = false)
     {
         if (!lib.Glass || !IsVisible || WindowState == WindowState.Minimized || exiting)
@@ -112,7 +120,7 @@ public partial class MainWindow
         var player = (pin ?? live)?.Content is VideoSurface surface && surface.Still == null ? surface.Player : null;
         if (!force && glassFile == current && glassPlayer == player) return;
         glassGeneration++; glassFile = current; glassPlayer = player;
-        glassTimer.IsEnabled = player != null;
+        UpdateGlassMotion();
         if (!force && current == stagedFile && Backdrop.Source != null) { stagedFile = null; return; }
         stagedFile = null; DrawGlass(true);
     }
@@ -120,7 +128,10 @@ public partial class MainWindow
     {
         if (!lib.Glass || !IsVisible || WindowState == WindowState.Minimized || glassFile == null) return;
         if (stagingGlass) return;
-        if (!force && (glassBusy || BatteryPower || DateTime.UtcNow < coolUntil || !lib.Animate || !SystemParameters.ClientAreaAnimation)) return;
+        // Reading a video frame into CPU memory synchronizes with the renderer.
+        // Let the library scroll first. Transitions still stage the incoming frame.
+        if (!force && (glassBusy || Environment.TickCount64 - lastScroll < 180 ||
+            DateTime.UtcNow < coolUntil || !lib.Animate || !SystemParameters.ClientAreaAnimation)) return;
         if (glassBusy) { int pending = glassGeneration; await Task.Delay(120); if (pending == glassGeneration) DrawGlass(true); return; }
         glassBusy = true;
         int gen = glassGeneration;

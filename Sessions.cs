@@ -85,7 +85,8 @@ public partial class MainWindow
         foreach (var screen in connected.Values)
         {
             var t = Text(MonitorNumber(screen), 68, Accent, true); t.HorizontalAlignment = HorizontalAlignment.Center;
-            var win = new Window { Width = 146, Height = 126, Topmost = true, ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = t, Background = Ink("#181920"), Left = -20000, Top = -20000 };
+            t.Foreground = Accent;
+            var win = new Window { Width = 146, Height = 126, Topmost = true, ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = t, Background = PopupFill, Left = -20000, Top = -20000 };
             win.Show(); tags.Add(win); var p = screen.Bounds;
             Place(new WindowInteropHelper(win).Handle, 0, p.Left + 52, p.Top + 52, 0, 0, 0x15);
         }
@@ -114,7 +115,7 @@ public partial class MainWindow
     void SyncDisplay(string id)
     {
         if (!connected.TryGetValue(id, out var screen)) return;
-        var r = lib.Displays[id]; r.Change?.Cancel(); r.Independent = false; r.Running = false; Unpin(screen.DeviceName);
+        var r = lib.Displays[id]; r.Change?.Cancel(); r.ClearWarm(); r.Independent = false; r.Running = false; Unpin(screen.DeviceName);
         lib.Displays[id] = lib.Copy(); lib.Displays[id].Reset(); Controls(); SyncPreview(); UpdateGlass(); Save();
     }
     async Task Pin(string name, string file)
@@ -138,8 +139,9 @@ public partial class MainWindow
         if (syncAll)
         {
             syncing = true; serial = ++syncSerial;
-            foreach (var other in lib.Displays.Values) other.Change?.Cancel();
+            foreach (var other in lib.Displays.Values) { other.Change?.Cancel(); other.ClearWarm(); }
         }
+        if (r.Warm != file) r.ClearWarm();
         r.Change?.Cancel();
         using var cts = new CancellationTokenSource(); r.Change = cts; var ct = cts.Token;
         await r.Gate.WaitAsync();
@@ -179,7 +181,7 @@ public partial class MainWindow
             primary = screen?.Primary ?? (syncAll || !pins.ContainsKey(Forms.Screen.PrimaryScreen?.DeviceName ?? ""));
             var prior = record && !restoring ? Snapshot() : null;
             async Task<Window> StartHost() => await DesktopHost.Play(path, video ? r.VideoFit : r.Fit, Failed, testHost: isolatedHost, fade: fade, target: screen, behind: screen == null && !syncAll ? LastPin() : 0, token: ct, prepared: prepared,
-                normalized: true, options: r, span: screen == null && lib.Span, speed: Math.Clamp(edit.Speed, .25, 2), widgets: widgets, stage: primary ? surface => StageGlass(surface, path) : null);
+                normalized: true, options: r, span: screen == null && lib.Span, speed: Math.Clamp(edit.Speed, .25, 2), widgets: widgets, stage: primary ? surface => StageGlass(surface, path) : null, takeSpare: TakeSpare);
             try { player = incoming = await StartHost(); }
             catch (Exception ex) when (video && !ct.IsCancellationRequested && path == Resolve(file))
             {
@@ -193,12 +195,12 @@ public partial class MainWindow
             if (syncAll) ClearPins(false);
             if (screen != null)
             {
-                Unpin(screen.DeviceName);
+                Unpin(screen.DeviceName, reuse: true);
                 pins[screen.DeviceName] = incoming!; layers.Insert(0, screen.DeviceName); incoming = null; r.Independent = true;
             }
             else
             {
-                EndLive();
+                EndLive(reuse: true);
                 if (video) { live = incoming; lib.ResumeLive = true; }
                 else stillCover = incoming;
                 incoming = null;
@@ -270,7 +272,7 @@ public partial class MainWindow
     {
         var r = Effective(targetId); r.QueueNext(null); var previous = r.Peek(r.Candidates(lib)); r.Randomize = true; r.Remaining.Clear();
         if (r.Peek(r.Candidates(lib)) == previous && r.Remaining.Count > 1) r.Remaining.Reverse();
-        r.Ready = null; r.Warm = null; Controls(); Save(); Reveal(Upcoming);
+        r.ClearWarm(); Controls(); Save(); Reveal(Upcoming);
     }
     async void Toggle(object s, RoutedEventArgs e)
     {
@@ -279,7 +281,7 @@ public partial class MainWindow
         var id = r == lib ? "" : targetId;
         if (r == lib && !HasSharedDisplay) { Say("Choose a display or sync your displays first."); Controls(); return; }
         if (r.Busy || syncing || restoring) { Controls(); return; }
-        if (r.Running) { r.Running = false; r.Left = r.Due - DateTime.UtcNow; }
+        if (r.Running) { r.Running = false; r.ClearWarm(); r.Left = r.Due - DateTime.UtcNow; }
         else
         {
             var pool = r.Candidates(lib);
@@ -310,17 +312,20 @@ public partial class MainWindow
     }
     async Task WarmNext(Rotation r, string file)
     {
-        r.Warm = file; r.Ready = null;
+        r.ClearWarm();
+        using var request = new CancellationTokenSource();
+        r.Warming = request; r.Warm = file;
         try
         {
-            if (Video(file) || lib.Edits.ContainsKey(file)) await Workshop.Render(Resolve(file), lib.Edits.GetValueOrDefault(file) ?? new(), r.Fps, lib.Hardware, default);
+            if (Video(file) || lib.Edits.ContainsKey(file)) await Workshop.Render(Resolve(file), lib.Edits.GetValueOrDefault(file) ?? new(), r.Fps, lib.Hardware, request.Token);
             else
             {
-                var image = await Task.Run(() => Read(file, 0));
-                if (r.Warm == file) r.Ready = image;
+                var image = await Task.Run(() => Read(file, 0), request.Token);
+                if (r.Warming == request) r.Ready = image;
             }
         }
         catch (IOException) { }
         catch (Exception) {/* normal apply reports the failure */}
+        finally { if (r.Warming == request) r.Warming = null; }
     }
 }

@@ -73,14 +73,14 @@ public partial class MainWindow
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ResizeMode = ResizeMode.NoResize,
             ShowInTaskbar = false,
-            Background = Ink("#171820"),
-            Foreground = Brushes.White,
+            Background = PopupFill,
+            Foreground = this.Foreground,
             FontFamily = FontFamily,
             FontSize = 14,
             Resources = new ResourceDictionary { MergedDictionaries = { Resources } },
             Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
         };
-        panel.Children.Add(Text(reason, 22, Brushes.White, true));
+        panel.Children.Add(Text(reason, 22, this.Foreground, true));
         var pair = new Grid { Margin = new Thickness(0, 16, 0, 16) };
         panel.Children.Add(pair);
         for (int i = 0; i < 2; i++)
@@ -91,7 +91,7 @@ public partial class MainWindow
             Grid.SetColumn(col, i); pair.Children.Add(col);
             col.Children.Add(Text(i == 0 ? "In library" : "Incoming", 13, Accent, true));
             col.Children.Add(new Image { Source = details[i].image, Stretch = Stretch.Uniform, Height = 144, Margin = new Thickness(0, 8, 0, 8) });
-            var title = Text(Path.GetFileName(file), 14, Brushes.White, true); title.TextWrapping = TextWrapping.Wrap; col.Children.Add(title);
+            var title = Text(Path.GetFileName(file), 14, this.Foreground, true); title.TextWrapping = TextWrapping.Wrap; col.Children.Add(title);
             col.Children.Add(Text(details[i].detail, 13, Muted));
             var location = Text(Resolve(file), 12, Muted); location.TextWrapping = TextWrapping.Wrap; location.Margin = new Thickness(0, 8, 0, 0); col.Children.Add(location);
         }
@@ -140,7 +140,7 @@ public partial class MainWindow
             Update(r.Playlist); Update(r.Remaining);
             var history = r.History.Reverse().Select(Map).ToArray(); r.History.Clear();
             foreach (var item in history) r.History.Push(item);
-            if (r.Warm == old) { r.Warm = null; r.Ready = null; }
+            if (r.Warm == old) r.ClearWarm();
         }
         thumbs.Remove(old); thumbs.Remove(file);
         Playing.Tag = NextImage.Tag = null;

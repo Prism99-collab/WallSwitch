@@ -20,6 +20,8 @@ Windows 10 build 19041 or later and Windows 11 are supported targets. The instal
 
 **Prefer a ZIP?** Extract the whole folder and open WallSwitch.exe. Leave the Assets folder in place. For a quick video test, drop the included Northern Drift.mp4 into the library.
 
+Closing the window keeps WallSwitch running in the system tray, even with a single photo. Double-click its tray icon to reopen it. To quit, right-click the icon and choose **Exit WallSwitch**.
+
 ## Give each screen its own playlist
 
 Ctrl-click a few wallpapers, choose **Use selection** and drag them into order. Shuffle goes through the collection before starting over. Each display can have its own timer, framing and countdown. You can also stretch one panorama across your desk or keep all screens in sync.

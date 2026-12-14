@@ -34,7 +34,7 @@ public partial class MainWindow
         control.VerticalAlignment = VerticalAlignment.Center; control.Margin = new Thickness(20, 0, 0, 0); DockPanel.SetDock(control, Dock.Right); p.Children.Add(control);
         var glyph = Glyph(icon); glyph.Margin = new Thickness(1, 0, 19, 0); glyph.Foreground = Muted; p.Children.Add(glyph);
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var heading = Text(title, 14, Brushes.White, true); heading.ToolTip = title;
+        var heading = Text(title, 14, Foreground, true); heading.ToolTip = title;
         stack.Children.Add(heading);
         var desc = Text(sub, 12, Muted); desc.ToolTip = sub; desc.TextWrapping = TextWrapping.Wrap; desc.Margin = new Thickness(0, 4, 0, 0); if (!string.IsNullOrWhiteSpace(sub)) stack.Children.Add(desc);
         p.Children.Add(stack);
@@ -59,7 +59,7 @@ public partial class MainWindow
         var content = new DockPanel();
         var arrow = Glyph("\uE70D"); arrow.FontSize = 11; arrow.Margin = new Thickness(12, 0, 0, 0);
         DockPanel.SetDock(arrow, Dock.Right); content.Children.Add(arrow); content.Children.Add(label);
-        var b = new Button { Content = content, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinWidth = 160, Background = Ink("#30323F") };
+        var b = new Button { Content = content, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinWidth = 160, Background = ControlFill };
         b.Click += (_, _) => Options(b, items, i => { Select(i); update(i); Playback(); });
         Row(icon, title, sub, b);
     }
@@ -73,7 +73,7 @@ public partial class MainWindow
         OpenPage("Settings");
         foreach (var (label, i) in new[] { "General", "Performance", "Wallpaper", "Screensaver", "System", "Appearance" }.Select((v, i) => (v, i)))
         {
-            var b = Btn(label, () => Preferences(i)); b.Margin = new Thickness(0, 0, 8, 0); b.Background = i == tab ? Ink("#30313E") : Brushes.Transparent; b.Foreground = i == tab ? Accent : Muted; Tabs.Children.Add(b);
+            var b = Btn(label, () => Preferences(i)); b.Margin = new Thickness(0, 0, 8, 0); b.Background = i == tab ? (Brush)Resources["Selection"] : Brushes.Transparent; b.Foreground = i == tab ? Accent : Muted; Tabs.Children.Add(b);
         }
         switch (tab)
         {
@@ -90,8 +90,7 @@ public partial class MainWindow
                         else key.DeleteValue("WallSwitch", false);
                     });
                 }
-                Switch("\uE74A", "Keep running on close", "Keep rotation, live wallpapers and display pins active in the background.", lib.Tray, b => lib.Tray = b);
-                Switch("\uE7F4", "System tray icon", "Reopen WallSwitch from its shortcut even when the icon is hidden.", lib.ShowTray, b => { lib.ShowTray = b; tray.Visible = b && !testing; });
+                Switch("\uE7F4", "Show tray icon while open", "Closing the window keeps wallpapers running. Right-click the tray icon and choose Exit WallSwitch to quit.", lib.ShowTray, b => { lib.ShowTray = b; RefreshTray(); });
                 Switch("\uE945", "Interface motion", "Animate page changes, previews and thumbnail movement.", lib.Animate, b => lib.Animate = b);
                 Row("\uE790", "Appearance", "Glass, colors and surface transparency", Btn("Customize", () => Preferences(5)));
                 Section("Audio");
@@ -156,8 +155,8 @@ public partial class MainWindow
         {
             string n = s.DeviceName.Split('\\').Last().Replace("DISPLAY", "");
             var r = s.Bounds;
-            var label = Text(n, 24, s.Primary ? Accent : Brushes.White, true); label.HorizontalAlignment = HorizontalAlignment.Center;
-            var box = new Border { CornerRadius = new CornerRadius(12), Background = Ink("#262834"), BorderBrush = s.Primary ? Accent : Muted, BorderThickness = new Thickness(2), Child = label, Width = Math.Max(1, r.Width * scale - 6), Height = Math.Max(1, r.Height * scale - 6) };
+            var label = Text(n, 24, s.Primary ? Accent : Foreground, true); label.HorizontalAlignment = HorizontalAlignment.Center;
+            var box = new Border { CornerRadius = new CornerRadius(12), Background = PanelBrush, BorderBrush = s.Primary ? Accent : Muted, BorderThickness = new Thickness(2), Child = label, Width = Math.Max(1, r.Width * scale - 6), Height = Math.Max(1, r.Height * scale - 6) };
             var key = KeyFor(s.DeviceName);
             var preview = new Image { Stretch = Stretch.UniformToFill, Opacity = .45 };
             SmallImage(preview, Effective(key).Current);

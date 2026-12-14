@@ -91,11 +91,18 @@ public partial class MainWindow
     int columns = 4, materialStart = -1, materialEnd;
     double cardWidth, cardHeight, rowSize;
     bool pendingCards;
-    static void CancelCard(StackPanel panel)
+    void CancelCard(StackPanel panel)
     {
-        var image = ((Grid)((Border)panel.Children[0]).Child).Children[0];
-        if (image.GetValue(TagProperty) is System.Threading.CancellationTokenSource cancel) { cancel.Cancel(); cancel.Dispose(); }
+        var grid = (Grid)((Border)panel.Children[0]).Child;
+        if (grid.Tag is Action stopHover) stopHover();
+        var image = (Image)grid.Children[0];
+        if (image.Tag is System.Threading.CancellationTokenSource request) request.Cancel();
         image.ClearValue(TagProperty);
+        image.Source = null;
+        panel.Tag = null;
+        panel.ToolTip = null;
+        if (panel == dragPanel) dragPanel = null;
+        if (recycledCards.Count < 48) recycledCards.Push(panel);
     }
     void ClearRows()
     {

@@ -51,6 +51,7 @@ internal static class DesktopHost
     [DllImport(U, CharSet = CharSet.Unicode, SetLastError = true)] static extern nint CreateWindowEx(int ex, string name, string title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint inst, nint arg);
     [DllImport(U)] static extern bool DestroyWindow(nint h);
     [DllImport(U)] static extern bool IsWindowVisible(nint hwnd);
+    [DllImport(U)] static extern bool IsWindow(nint hwnd);
     const string U = "user32.dll";
     [DllImport(U, CharSet = CharSet.Unicode)] static extern nint FindWindowEx(nint parent, nint after, string cls, string? title = null);
     [DllImport(U)] static extern nint SendMessageTimeout(nint hwnd, uint msg, nint w, nint l, uint flags, uint timeout, out nint result);
@@ -64,14 +65,50 @@ internal static class DesktopHost
     [DllImport(U)] static extern nint GetWindow(nint hwnd, uint cmd);
     [StructLayout(LayoutKind.Sequential)] struct RectI { public int X, Y, W, H; }
 
-    public static async Task<Window> Play(string path, int fit, Action failed, nint testHost = 0, int fade = 0, System.Windows.Forms.Screen? target = null, nint behind = 0, CancellationToken token = default, BitmapImage? prepared = null, Func<VideoSurface, Task<Action<double>?>>? stage = null, bool normalized = false, Rotation? options = null, bool span = false, double speed = 1, WidgetState? widgets = null)
+    static void Detach(Window win)
+    {
+        if (win.Content is not VideoSurface previous) return;
+        win.Content = null;
+        previous.Still = null;
+        previous.Widgets = null;
+        previous.Player.Close();
+    }
+
+    // A spare pair of HWNDs avoids a synchronous WPF window teardown and
+    // recreation between switches. Drop media immediately, but allow a fast
+    // second switch to reuse the same WPF render target without two resizes.
+    internal static bool Park(Window win)
+    {
+        if (win.Tag is not nint layer || !IsWindow(layer)) return false;
+        var child = new WindowInteropHelper(win).Handle;
+        if (child == 0 || GetParent(child) != layer || !SetWindowPos(layer, 0, 0, 0, 0, 0, 0x97)) return false;
+        Detach(win);
+        return true;
+    }
+    internal static void Trim(Window spare)
+    {
+        if (spare.Content != null || spare.Tag is not nint layer || !IsWindow(layer)) return;
+        var child = new WindowInteropHelper(spare).Handle;
+        if (child == 0 || GetParent(child) != layer) return;
+        SetWindowPos(layer, 0, 0, 0, 2, 2, 0x94);
+        SetWindowPos(child, 0, 0, 0, 2, 2, 0x14);
+    }
+
+    public static async Task<Window> Play(string path, int fit, Action failed, nint testHost = 0, int fade = 0, System.Windows.Forms.Screen? target = null, nint behind = 0, CancellationToken token = default, BitmapImage? prepared = null, Func<VideoSurface, Task<Action<double>?>>? stage = null, bool normalized = false, Rotation? options = null, bool span = false, double speed = 1, WidgetState? widgets = null, Func<Window?>? takeSpare = null)
     {
         if (!normalized && Library.Video(path)) path = await CompatibleVideo.Prepare(path, token).WaitAsync(token);
         token.ThrowIfCancellationRequested();
         var surface = new VideoSurface(fit, testHost != 0 || target != null);
         surface.SourcePath = path; surface.Span = span; surface.Widgets = widgets;
         var video = surface.Player;
-        var win = new Window
+        var spare = takeSpare?.Invoke();
+        if (spare != null && (spare.Tag is not nint old || !IsWindow(old) ||
+            GetParent(new WindowInteropHelper(spare).Handle) != old))
+        {
+            spare.Close();
+            spare = null;
+        }
+        var win = spare ?? new Window
         {
             WindowStyle = WindowStyle.None,
 
@@ -83,17 +120,27 @@ internal static class DesktopHost
             Height = 2,
             Left = -30000,
             Top = -30000,
-            Content = surface,
             Focusable = false
         };
+        win.Content = surface;
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Exception? fault = null; video.MediaFailed += (_, e) => { fault = e.ErrorException; if (!ready.TrySetException(e.ErrorException)) failed(); };
+        Exception? fault = null; video.MediaFailed += (_, e) =>
+        {
+            if (win.Content != surface) return;
+            fault = e.ErrorException;
+            if (!ready.TrySetException(e.ErrorException)) failed();
+        };
         video.MediaOpened += (_, _) => ready.TrySetResult();
-        video.MediaEnded += (_, _) => { video.Position = TimeSpan.Zero; video.SpeedRatio = speed; if (!surface.Paused) video.Play(); };
-        win.Closed += (_, _) => { video.Close(); surface.Still = null; win.Content = null; };
+        video.MediaEnded += (_, _) => { if (win.Content != surface) return; video.Position = TimeSpan.Zero; video.SpeedRatio = speed; if (!surface.Paused) video.Play(); };
+        if (spare == null) win.Closed += static (sender, _) =>
+        {
+            var host = (Window)sender!;
+            Detach(host);
+            if (host.Tag is nint layer && IsWindow(layer)) DestroyWindow(layer);
+        };
         try
         {
-            win.Show();
+            if (spare == null) win.Show();
             if (Library.Video(path))
             {
                 video.Open(new Uri(path)); video.Play();
@@ -142,18 +189,26 @@ internal static class DesktopHost
             {
                 const int WS_EX_LAYERED = 0x80000;
                 const uint childWithClipping = 0x46000000;
-                layer = CreateWindowEx(WS_EX_LAYERED, "Static", "", childWithClipping, x, y, rect.W, rect.H, parent, 0, 0, 0);
+                if (win.Tag is nint existing && GetParent(existing) == parent) layer = existing;
+                else if (spare != null) throw new IOException("Desktop changed during preparation.");
+                else layer = CreateWindowEx(WS_EX_LAYERED, "Static", "", childWithClipping, x, y, rect.W, rect.H, parent, 0, 0, 0);
                 if (layer == 0) throw new System.ComponentModel.Win32Exception();
-                win.Closed += (_, _) => DestroyWindow(layer);
+                win.Tag = layer;
                 if (!SetLayeredWindowAttributes(layer, 0, 0, 2) || !SetWindowPos(layer, after, x, y, rect.W, rect.H, 0x50)
                    || GetParent(layer) != parent || (GetWindowLongW(layer, -20) & WS_EX_LAYERED) == 0)
                     throw new Exception("Windows could not display the video behind desktop icons.");
-                parent = layer; after = 0; x = y = 0; win.Tag = layer;
+                parent = layer; after = 0; x = y = 0;
             }
             nint h = new WindowInteropHelper(win).Handle;
-            SetWindowLongW(h, -16, (GetWindowLongW(h, -16) & 0x7fffffff) | 0x40000000);
-            SetParent(h, parent);
-            if (GetParent(h) != parent || !SetWindowPos(h, after, x, y, rect.W, rect.H, 0x70))
+            if (spare == null)
+            {
+                if (SetWindowLongW(h, -16, (GetWindowLongW(h, -16) & 0x7fffffff) | 0x40000000) == 0 &&
+                    (GetWindowLongW(h, -16) & 0x40000000) == 0)
+                    throw new IOException("Windows declined the wallpaper window style.");
+                SetParent(h, parent);
+            }
+            bool sameSize = spare != null && GetClientRect(h, out var size) && size.W == rect.W && size.H == rect.H;
+            if (GetParent(h) != parent || !sameSize && !SetWindowPos(h, after, x, y, rect.W, rect.H, 0x70))
                 throw new Exception("Windows declined the live wallpaper.");
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             if (GetParent(h) != parent || (testHost == 0 && !IsWindowVisible(h)))

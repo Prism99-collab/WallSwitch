@@ -97,6 +97,7 @@ internal sealed class Sensors : IDisposable
     }
     [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface Meter { void GetPeakValue(out float value); }
     Meter? meter;
+    long retryAudio;
     nint query, cpu, ram, gpu;
     public float Peak()
     {
@@ -104,25 +105,35 @@ internal sealed class Sensors : IDisposable
         {
             if (meter == null)
             {
+                if (Environment.TickCount64 < retryAudio) return 0;
                 var enumerator = (Enumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"))!)!;
-                enumerator.GetDefaultAudioEndpoint(0, 0, out var device);
-                var id = typeof(Meter).GUID; device.Activate(ref id, 23, 0, out meter);
-                Marshal.ReleaseComObject(device); Marshal.ReleaseComObject(enumerator);
+                try
+                {
+                    enumerator.GetDefaultAudioEndpoint(0, 0, out var device);
+                    try { var id = typeof(Meter).GUID; device.Activate(ref id, 23, 0, out meter); }
+                    finally { Marshal.ReleaseComObject(device); }
+                }
+                finally { Marshal.ReleaseComObject(enumerator); }
             }
             meter.GetPeakValue(out var value); return value;
         }
-        catch { meter = null; return 0; }
+        catch
+        {
+            if (meter != null) Marshal.ReleaseComObject(meter);
+            meter = null; retryAudio = Environment.TickCount64 + 5000;
+            return 0;
+        }
     }
     public string Stats()
     {
         if (query == 0)
         {
-            PdhOpenQueryW(null, 0, out query);
-            PdhAddEnglishCounterW(query, @"\Processor(_Total)\% Processor Time", 0, out cpu);
-            PdhAddEnglishCounterW(query, @"\Memory\Available MBytes", 0, out ram);
-            PdhAddEnglishCounterW(query, @"\GPU Engine(*)\Utilization Percentage", 0, out gpu);
+            if (PdhOpenQueryW(null, 0, out query) != 0) { query = 0; return "Counters unavailable"; }
+            if (PdhAddEnglishCounterW(query, @"\Processor(_Total)\% Processor Time", 0, out cpu) != 0) cpu = 0;
+            if (PdhAddEnglishCounterW(query, @"\Memory\Available MBytes", 0, out ram) != 0) ram = 0;
+            if (PdhAddEnglishCounterW(query, @"\GPU Engine(*)\Utilization Percentage", 0, out gpu) != 0) gpu = 0;
         }
-        PdhCollectQueryData(query);
+        if (PdhCollectQueryData(query) != 0) return "Counters unavailable";
         string Read(nint c, string suffix) => c != 0 && PdhGetFormattedCounterValue(c, 512, 0, out var value) == 0 ? $"{value.Reading:0}{suffix}" : "—";
         string graphics = "—";
         uint bytes = 0;
@@ -168,7 +179,7 @@ public partial class MainWindow
         if (!statsBusy && lib.Widgets.Any(x => x.Kind == 5))
         {
             statsBusy = true;
-            try { widgets.Stats = await System.Threading.Tasks.Task.Run(sensors.Stats); } catch { widgets.Stats = "Counters unavailable"; } finally { statsBusy = false; }
+            try { widgets.Stats = await System.Threading.Tasks.Task.Run(sensors.Stats); } catch { widgets.Stats = "Counters unavailable"; } finally { statsBusy = false; if (exiting) sensors.Dispose(); }
         }
         if (!musicBusy && lib.Widgets.Any(x => x.Kind == 4) && DateTime.UtcNow >= nextSong)
         {

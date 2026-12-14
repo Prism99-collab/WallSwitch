@@ -58,13 +58,44 @@ public partial class MainWindow
             lib.Looks[slot.Text.Trim()] = new(lib.Style < 0 ? (lib.Glass ? 1 : 0) : lib.Style, lib.Buttons, lib.Highlights, lib.Tint, lib.Blur, lib.TintAmount, lib.Transparency, lib.Font, lib.Radius, lib.Animate ? lib.Motion : 0, lib.Compact); Save(); ImportStatus.Text = "Preset saved.";
         }), load));
     }
+    Brush ControlFill => (Brush)Resources["ControlFill"];
+    Brush PopupFill => (Brush)Resources["PopupFill"];
+    static Color LightAccent(Color c)
+    {
+        // Keep the chosen hue readable even on the tinted selection surface.
+        while (Light(c) > .088)
+        {
+            int shift = Math.Min(6, (int)Math.Min(c.R, Math.Min(c.G, c.B)));
+            byte Tone(byte channel) => (byte)(shift > 0 ? channel - shift : channel * .96);
+            c = Color.FromRgb(Tone(c.R), Tone(c.G), Tone(c.B));
+        }
+        return c;
+    }
+
     void ApplyLook()
     {
         bool light = lib.Style == 3;
         Background = Ink(light ? "#F1F2F6" : lib.Style == 2 ? "#000000" : "#111218");
         Shade.Visibility = lib.Glass ? Visibility.Visible : Visibility.Collapsed;
         Resources["BodyInk"] = Ink(light ? "#14151D" : "#F6F6FA");
-        Resources["PageMuted"] = Ink(light ? "#424657" : "#CDD0DE");
+        Resources["PageMuted"] = Resources["Muted"] = Ink(light ? "#50566B" : "#CDD0DE");
+        Resources["ControlFill"] = Ink(light ? "#E9ECF3" : "#2A2C36");
+        Resources["Rule"] = Ink(light ? "#D9DDE7" : "#2B2D38");
+        Resources["InputFill"] = Ink(light ? "#FFFFFF" : "#20212A");
+        Resources["TrackFill"] = Ink(light ? "#D3D8E4" : "#4C4D5B");
+        Resources["ModeFill"] = Ink(light ? "#F0F2F7" : "#121319");
+        Resources["PopupFill"] = Ink(light ? "#FFFFFF" : "#262832");
+        Resources["HoverFill"] = Ink(light ? "#E5E9F2" : "#434553");
+        Resources["ToggleOff"] = Ink(light ? "#777E90" : "#444752");
+        Resources["ToggleDot"] = light ? Brushes.White : Ink("#181520");
+        if (light)
+        {
+            Resources["Rail"] = Ink("#FAFBFD");
+            Resources["Surface"] = Brushes.White;
+            var highlight = LightAccent(Parse(lib.Highlights!));
+            Resources["Accent"] = Alpha(highlight, 1);
+            Resources["Selection"] = Alpha(highlight, .10);
+        }
         Resources["ButtonRadius"] = new CornerRadius(Math.Clamp(lib.Radius, 0, 18));
         if (lib.Style == 2) { Resources["Rail"] = Brushes.Black; Resources["Surface"] = Ink("#101014"); }
         if (lib.Font != "Manrope") FontFamily = new FontFamily(lib.Font); else FontFamily = (FontFamily)Resources["Regular"];
@@ -73,9 +104,7 @@ public partial class MainWindow
         {
             Resources["ButtonColor"] = new SolidColorBrush(c); Resources["Accent"] = new SolidColorBrush(c); Resources["OnButton"] = Brushes.Black; Resources["Selection"] = Alpha(c, .16);
         }
-        Page.Background = light ? Ink("#22242D") : Brushes.Transparent;
-        PageTitle.Foreground = light ? Brushes.White : Foreground;
-        Page.Margin = light ? new Thickness(20, 8, 20, 16) : new Thickness(40, 20, 40, 24);
+        PageTitle.Foreground = Foreground;
         foreach (var b in new[] { Heading, SectionName }) b.Foreground = Foreground;
         foreach (var b in new[] { Count, Status }) b.Foreground = (Brush)Resources["PageMuted"];
     }

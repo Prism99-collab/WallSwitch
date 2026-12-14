@@ -10,12 +10,18 @@ namespace WallSwitch;
 
 public partial class MainWindow
 {
-    void EndLive() { stillCover?.Close(); stillCover = null; lib.ResumeLive = false; live?.Close(); live = null; }
+    void EndLive(bool reuse = false)
+    {
+        Retire(stillCover, reuse); stillCover = null;
+        lib.ResumeLive = false;
+        Retire(live, reuse); live = null;
+        if (!reuse && pins.Count == 0) TakeSpare()?.Close();
+    }
     void StopLive(object s, RoutedEventArgs e)
     {
         if (busy) return;
         if (targetId != "") { SyncDisplay(targetId); return; }
-        lib.Change?.Cancel(); EndLive(); lib.Current = null; lib.Running = false; UpdateGlass(); Controls(); SyncPreview(); Save(); Say("Video stopped. Rotation paused.");
+        lib.Change?.Cancel(); lib.ClearWarm(); EndLive(); lib.Current = null; lib.Running = false; UpdateGlass(); Controls(); SyncPreview(); Save(); Say("Video stopped. Rotation paused.");
     }
     async void LockImage(object s, RoutedEventArgs e)
     {

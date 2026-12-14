@@ -60,7 +60,7 @@ public partial class MainWindow : Window
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly string[] filters = { "All files", "Favorites", "Photos", "Videos" };
     readonly string[] fits = { "Fill", "Fit", "Stretch" };
-    readonly Dictionary<string, BitmapImage?> thumbs = new();
+    readonly OrderedDictionary<string, BitmapImage?> thumbs = new();
     readonly SemaphoreSlim slots = new(3);
     int filter, version;
     bool exiting, busy;
@@ -88,19 +88,28 @@ public partial class MainWindow : Window
         tray.ContextMenuStrip.Items.Add("Open WallSwitch", null, (_, _) => OpenWindow());
         tray.ContextMenuStrip.Items.Add("Next wallpaper", null, async (_, _) => await Advance());
         tray.ContextMenuStrip.Items.Add("Start / pause rotation", null, (_, _) => Toggle(this, new()));
-        tray.ContextMenuStrip.Items.Add("Exit", null, (_, _) => Quit());
-        tray.Visible = !testing && lib.ShowTray;
+        tray.ContextMenuStrip.Items.Add("Exit WallSwitch", null, (_, _) => Quit());
         Discover(); Setup(); InitRelease(); Translate();
         Closing += (_, e) =>
         {
-            if (!exiting && lib.Tray && (Sessions().Any(x => x.r.Running || x.r.Busy) || live != null || pins.Count > 0 || NeedsLayer || lib.Automation || lib.Watch != null || busy)) { e.Cancel = true; Hide(); ReleasePreview(); UpdateGlass(); return; }
-            exiting = true; StopRelease(); foreach (var (_, r) in Sessions()) r.Change?.Cancel(); glassTimer.Stop(); ringTimer.Stop(); Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= ChangedDisplays; timer.Stop(); ClearPins(false); tray.Dispose(); stillCover?.Close(); live?.Close(); Movie.Close(); Save();
+            if (!exiting)
+            {
+                e.Cancel = true;
+                Hide();
+                return;
+            }
+            StopRelease();
+            foreach (var r in lib.Displays.Values.Append(lib)) { r.Change?.Cancel(); r.ClearWarm(); }
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= ChangedDisplays;
+            timer.Stop(); glassTimer.Stop(); ringTimer.Stop();
+            photoRequest?.Cancel(); ReleasePreview(); ClearRows();
+            ClearPins(false); tray.Dispose(); stillCover?.Close(); live?.Close(); Save();
         };
         Closed += (_, _) => Application.Current.Shutdown();
         StateChanged += (_, _) =>
         {
             Shell.Margin = WindowState == WindowState.Maximized ? new Thickness(8) : new Thickness(0);
-            SyncPreview(); UpdateGlass();
+            RefreshVisibility();
         };
         Movie.MediaEnded += (_, _) => { Movie.Position = TimeSpan.Zero; Movie.Play(); };
         Movie.MediaOpened += async (_, _) => { var current = version; var uri = Movie.Source; if (uri == null) return; for (int i = 0; i < 60 && Movie.Position.TotalMilliseconds < 32 && current == version; i++) await Task.Delay(20); if (current != version || Movie.Source != uri) return; Meta.Text = $"{Movie.NaturalVideoWidth} × {Movie.NaturalVideoHeight}   •   Video preview"; PreviewReady(version); };
@@ -114,6 +123,8 @@ public partial class MainWindow : Window
     }
     void RunWindow(Application app, bool trayStart)
     {
+        app.SessionEnding += (_, _) => exiting = true;
+        RefreshTray();
         if (!trayStart) { app.Run(this); return; }
 
         // Run(Window) requests a native show. Loaded can fire before it completes,
@@ -139,13 +150,47 @@ public partial class MainWindow : Window
         if (exiting) return;
         UpdateGlass(); StartRelease();
     }
-    void OpenWindow() { Show(); WindowState = WindowState.Normal; if (!testing) Activate(); SyncPreview(); UpdateGlass(); }
+    bool InBackground => !IsVisible || WindowState == WindowState.Minimized;
+    bool NeedsTray => lib.ShowTray || InBackground;
+    void RefreshTray() => tray.Visible = !testing && !exiting && NeedsTray;
+    void RefreshVisibility()
+    {
+        if (exiting) return;
+        RefreshTray();
+        if (InBackground)
+        {
+            ringTimer.Stop();
+            foreach (StackPanel panel in Cards.Children)
+                if (((Grid)((Border)panel.Children[0]).Child).Tag is Action stopHover) stopHover();
+            ReleasePreview();
+            ClearHold();
+        }
+        else if (IsLoaded) { Controls(); SyncPreview(); }
+        UpdateGlass();
+    }
+    void OpenWindow()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        if (!testing) Activate();
+        // Child visibility may still be propagating during IsVisibleChanged.
+        RefreshVisibility();
+    }
     void Quit() { exiting = true; Close(); }
     void CloseWindow(object s, RoutedEventArgs e) => Close();
     void Minimize(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     void Maximize(object s, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     void Say(string message) { Status.ToolTip = Status.Text = message; if (importing && Page.IsVisible) ImportStatus.Text = message; }
-    void Save() { if (replacing) return; try { lib.Save(); } catch (Exception e) { Say("Can't save library. " + e.Message); } }
+    async void Save()
+    {
+        if (replacing) return;
+        try
+        {
+            if (exiting || testing) lib.Save();
+            else await lib.SaveAsync();
+        }
+        catch (Exception e) { if (!exiting) Say("Can't save library. " + e.Message); }
+    }
     void ResetTimer() => Active.Reset();
     readonly List<string> gallery = Directory.GetFiles(Assets, "*.jpg").Select(f => Path.GetFileName(f)).ToList();
     List<string> VisibleFiles() => BrowseSource().Where(f => filter switch { 1 => lib.Hearts.Contains(f), 2 => !Video(f), 3 => Video(f), 4 => !Path.IsPathRooted(f), 5 => Path.IsPathRooted(f), _ => true }).Where(f => Path.GetFileNameWithoutExtension(f).Contains(Query.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
@@ -156,6 +201,7 @@ public partial class MainWindow : Window
     }
     void Controls()
     {
+        if (InBackground && IsLoaded) return;
         var r = Active;
         Auto.IsChecked = r.Running;
         Auto.IsEnabled = (r != lib || HasSharedDisplay) && !r.Busy;
@@ -165,7 +211,7 @@ public partial class MainWindow : Window
         UpdateTools();
         Filter.Content = (filter < 4 ? filters[filter] : "Filter") + "   ˅";
         Heart.Content = selected != null && lib.Hearts.Contains(selected) ? "\uEB52" : "\uEB51";
-        Heart.Foreground = Heart.Content.ToString() == "\uEB52" ? Accent : Brushes.White;
+        Heart.Foreground = Heart.Content.ToString() == "\uEB52" ? (Brush)Resources["OverlayAccent"] : Brushes.White;
         Heart.Visibility = selected == null ? Visibility.Hidden : Visibility.Visible;
         Apply.IsEnabled = !busy && selected != null;
         Lock.IsEnabled = !busy && selected != null && !Video(selected);
@@ -184,7 +230,13 @@ public partial class MainWindow : Window
         if (selected == lastPreview && selected != null && (Poster.Source != null || previewFile == selected)) { Controls(); PaintCards(); return; }
         Preview();
     }
-    void Scrolled(object sender, ScrollChangedEventArgs e) { if (e.ViewportWidthChange != 0 || e.ViewportHeightChange != 0) ResizeCards(null, null); UpdateCards(); }
+    long lastScroll;
+    void Scrolled(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.VerticalChange != 0) lastScroll = Environment.TickCount64;
+        if (e.ViewportWidthChange != 0 || e.ViewportHeightChange != 0) ResizeCards(null, null);
+        UpdateCards();
+    }
     void ResizeCards(object? s, SizeChangedEventArgs? e)
     {
         var width = Scroll.ViewportWidth;
@@ -196,41 +248,74 @@ public partial class MainWindow : Window
         rowSize = cardHeight + 52;
         materialStart = -1; RenderRows();
     }
+    readonly Stack<StackPanel> recycledCards = new();
+    StackPanel NewCard()
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 2, 10, 9), Cursor = Cursors.Hand, Focusable = true };
+        var box = new Border { CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(2), Padding = new Thickness(3) };
+        var g = new Grid();
+        g.SetResourceReference(Panel.BackgroundProperty, "ControlFill");
+        g.SizeChanged += Round;
+        g.Children.Add(new Image { Stretch = Stretch.UniformToFill });
+        g.Children.Add(new TextBlock { Text = "♥", Foreground = Brushes.White, FontSize = 20, Margin = new Thickness(9, 4, 9, 0), HorizontalAlignment = HorizontalAlignment.Right });
+        box.Child = g;
+        panel.Children.Add(box);
+        panel.Children.Add(new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 4, 4, 0) });
+        panel.MouseLeftButtonDown += (_, ev) =>
+        {
+            if (panel.Tag is not string file) return;
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) Mark(file); else Choose(file);
+            ev.Handled = true;
+        };
+        Hover(panel);
+        panel.KeyDown += (_, e) => { if (e.Key == Key.Enter && panel.Tag is string file) Choose(file); };
+        CardActions(panel, g);
+        panel.ContextMenuOpening += (_, ev) =>
+        {
+            if (panel.Tag is not string file) return;
+            ev.Handled = true;
+            var menu = MenuFor(file);
+            menu.PlacementTarget = panel;
+            menu.IsOpen = true;
+        };
+        return panel;
+    }
     void Card(string file, bool prepend = false)
     {
-        var panel = new StackPanel { Width = cardWidth, Height = rowSize - 11, Margin = new Thickness(0, 2, 10, 9), Cursor = Cursors.Hand, Tag = file, ToolTip = Resolve(file), Focusable = true };
-        var box = new Border { CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(2), Padding = new Thickness(3) };
-        var g = new Grid { Height = cardHeight, Background = new SolidColorBrush(Color.FromRgb(40, 40, 48)) };
-        g.SizeChanged += Round;
-        var im = new Image { Stretch = Stretch.UniformToFill };
-        g.Children.Add(im);
-        var label = new TextBlock { Text = (Video(file) ? "▶  " : "") + Path.GetFileNameWithoutExtension(file), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 4, 4, 0) };
-        if (lib.Hearts.Contains(file)) g.Children.Add(new TextBlock { Text = "♥", Foreground = Brushes.White, FontSize = 20, Margin = new Thickness(9, 4, 9, 0), HorizontalAlignment = HorizontalAlignment.Right });
-        box.Child = g; panel.Children.Add(box); panel.Children.Add(label); if (prepend) Cards.Children.Insert(0, panel); else Cards.Children.Add(panel);
-        panel.MouseLeftButtonDown += (_, ev) => { if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) Mark(file); else Choose(file); ev.Handled = true; }; Hover(panel);
-        panel.KeyDown += (_, e) => { if (e.Key == Key.Enter) Choose(file); };
-        CardActions(panel, g, file); LoadCard(file, im, label);
-        panel.ContextMenuOpening += (_, ev) => { ev.Handled = true; var menu = MenuFor(file); menu.PlacementTarget = panel; menu.IsOpen = true; };
+        var panel = recycledCards.TryPop(out var cached) ? cached : NewCard();
+        panel.Width = cardWidth; panel.Height = rowSize - 11;
+        panel.Tag = file; panel.ToolTip = Resolve(file);
+        var grid = (Grid)((Border)panel.Children[0]).Child;
+        grid.Height = cardHeight;
+        grid.Children[1].Visibility = lib.Hearts.Contains(file) ? Visibility.Visible : Visibility.Collapsed;
+        var label = (TextBlock)panel.Children[1];
+        label.Text = (Video(file) ? "▶  " : "") + Path.GetFileNameWithoutExtension(file);
+        if (prepend) Cards.Children.Insert(0, panel); else Cards.Children.Add(panel);
+        LoadCard(file, (Image)grid.Children[0], label);
     }
     async void LoadCard(string file, Image im, TextBlock label)
     {
         if (thumbs.TryGetValue(file, out var b)) { im.Source = b; return; }
-        var cancel = new CancellationTokenSource(); im.Tag = cancel;
+        using var cancel = new CancellationTokenSource(); im.Tag = cancel;
         var ct = cancel.Token;
-        try { await slots.WaitAsync(ct); } catch (OperationCanceledException) { return; }
+        bool acquired = false;
         try
         {
-            if (im.Tag == null || (!lib.Files.Contains(file) && !gallery.Contains(file))) return;
+            await slots.WaitAsync(ct); acquired = true;
             var picture = await Thumb(file, ct);
-            if (picture == null) { label.Text = "No preview · " + label.Text; return; }
             ct.ThrowIfCancellationRequested();
+            if (picture == null) { label.Text = "No preview · " + label.Text; return; }
             thumbs[file] = picture;
             if (im.Tag != null) im.Source = picture;
-            if (thumbs.Count > 36) thumbs.Remove(thumbs.Keys.First());
+            if (thumbs.Count > 36) thumbs.RemoveAt(0);
         }
         catch (OperationCanceledException) { }
-        catch { label.Text = "Unavailable · " + label.Text; }
-        finally { slots.Release(); }
+        catch { if (!ct.IsCancellationRequested) label.Text = "Unavailable · " + label.Text; }
+        finally
+        {
+            if (im.Tag == cancel) im.ClearValue(TagProperty);
+            if (acquired) slots.Release();
+        }
     }
     void Choose(string file) { if (selected == file) return; lib.Selected = file; Preview(); Save(); }
     string? lastPreview;
@@ -255,7 +340,12 @@ public partial class MainWindow : Window
         Empty.Text = filter == 0 ? "Drop photos or videos here" : "No matching wallpapers";
         if (selected is not string f) { ClearHold(); return; }
         TitleText.Text = Path.GetFileNameWithoutExtension(f); TitleText.ToolTip = TitleText.Text;
-        if (!File.Exists(Resolve(f))) { ClearHold(); Meta.Text = "File missing"; return; }
+        if (!await Task.Run(() => File.Exists(Resolve(f))))
+        {
+            if (version == token) { ClearHold(); Meta.Text = "File missing"; }
+            return;
+        }
+        if (version != token || exiting) return;
         if (Video(f)) { SyncPreview(); return; }
         try
         {
@@ -324,7 +414,7 @@ public partial class MainWindow : Window
                     SyncDisplay(pair.Key); pair.Value.Independent = false; pair.Value.Running = false; pair.Value.Current = null;
                 }
             }
-            if (file == lib.Current) { lib.Change?.Cancel(); EndLive(); lib.Current = null; }
+            if (file == lib.Current) { lib.Change?.Cancel(); lib.ClearWarm(); EndLive(); lib.Current = null; }
             marked.Remove(file);
             Recycle(file); lib.Files.Remove(file); lib.Hearts.Remove(file); thumbs.Remove(file);
             foreach (var state in SavedRotations())
@@ -356,7 +446,7 @@ public partial class MainWindow : Window
         int[] mins = { 1, 5, 10, 15, 30, 60, 120, 360, 720, 1440 };
         Options(s, mins.Select(m => m < 60 ? m + " min" : m / 60 + " hr").ToArray(), i => { Active.Minutes = mins[i]; ResetTimer(); });
     }
-    void Mode(object s, RoutedEventArgs e) { Active.Randomize = s == Shuffle; Active.Remaining.Clear(); Active.Warm = null; Active.Ready = null; Controls(); Save(); }
+    void Mode(object s, RoutedEventArgs e) { Active.Randomize = s == Shuffle; Active.Remaining.Clear(); Active.ClearWarm(); Controls(); Save(); }
     void Add(object s, RoutedEventArgs e)
     {
         var dlg = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Filter = "Wallpapers|*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.tif;*.tiff;*.jfif;*.mp4;*.mov;*.avi;*.m4v;*.wmv;*.mkv;*.webm;*.gif;*.hevc;*.av1|All files|*.*" };

@@ -24,7 +24,7 @@ public class Rotation
     public string? OrderAnchor { get; set; }
     internal void QueueNext(string? file)
     {
-        Queued = file; Warm = null; Ready = null;
+        Queued = file; ClearWarm();
     }
     internal string? Upcoming(List<string> pool) => Queued ?? Peek(pool);
     internal void CommitWallpaper(string file, Library library)
@@ -44,7 +44,7 @@ public class Rotation
     {
         if (Queued == file) QueueNext(null);
         if (OrderAnchor == file) OrderAnchor = null;
-        if (Warm == file) { Warm = null; Ready = null; }
+        if (Warm == file) ClearWarm();
         Playlist?.RemoveAll(f => f == file); Remaining.RemoveAll(f => f == file);
         if (History.Contains(file))
         {
@@ -70,6 +70,12 @@ public class Rotation
     internal System.Threading.CancellationTokenSource? Change;
     internal bool Busy => Change != null;
     internal string? Warm;
+    internal System.Threading.CancellationTokenSource? Warming;
+    internal void ClearWarm()
+    {
+        Warming?.Cancel();
+        Warming = null; Warm = null; Ready = null;
+    }
     internal System.Windows.Media.Imaging.BitmapImage? Ready;
     public Rotation Copy() => new() { Fps = Fps, Sound = Sound, Transition = Transition, Duration = Duration, Curve = Curve, FadeColor = FadeColor, Current = Current, Randomize = Randomize, OnlyStars = OnlyStars, Minutes = Minutes, VideoFit = VideoFit, Fit = Fit, Countdown = Countdown, Playlist = Playlist?.ToList() };
     public List<string> Candidates(Library l) => (Playlist ?? l.Files).Where(f => !OnlyStars || l.Hearts.Contains(f)).Distinct().ToList();
@@ -95,7 +101,7 @@ public class Rotation
     {
         var file = Peek(pool); if (Randomize && file != null) Remaining.Remove(file); return file;
     }
-    internal void Reset() { Due = DateTime.UtcNow.AddMinutes(Minutes); Left = default; Ready = null; Warm = null; }
+    internal void Reset() { Due = DateTime.UtcNow.AddMinutes(Minutes); Left = default; ClearWarm(); }
 }
 public partial class Library : Rotation
 {
@@ -142,14 +148,30 @@ public partial class Library : Rotation
         l.Minutes = Math.Clamp(l.Minutes, 1, 1440);
         return l;
     }
+    readonly object writeLock = new();
+    long saveRevision;
     string? lastSave;
-    public void Save()
+    // Snapshot mutable state on the dispatcher. A newer request supersedes
+    // queued writes, and a synchronous save on exit waits for any active write.
+    internal Task SaveAsync()
     {
         var json = JsonSerializer.Serialize(this);
-        if (json == lastSave) return;
-        Directory.CreateDirectory(Root);
-        File.WriteAllText(Config + ".tmp", json);
-        if (File.Exists(Config)) File.Replace(Config + ".tmp", Config, Config + ".bak"); else File.Move(Config + ".tmp", Config); lastSave = json;
+        var path = Config;
+        long revision = System.Threading.Interlocked.Increment(ref saveRevision);
+        return Task.Run(() => WriteSnapshot(path, json, revision));
+    }
+    public void Save() => WriteSnapshot(Config, JsonSerializer.Serialize(this), System.Threading.Interlocked.Increment(ref saveRevision));
+    void WriteSnapshot(string path, string json, long revision)
+    {
+        lock (writeLock)
+        {
+            if (revision != System.Threading.Interlocked.Read(ref saveRevision) || json == lastSave) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path + ".tmp", json);
+            if (File.Exists(path)) File.Replace(path + ".tmp", path, path + ".bak");
+            else File.Move(path + ".tmp", path);
+            lastSave = json;
+        }
     }
     public List<string> Pool() => Files.Where(f => (!OnlyStars || Hearts.Contains(f)) && File.Exists(Resolve(f))).ToList();
     public static BitmapImage Decode(Stream stream, int width)
@@ -168,11 +190,26 @@ public partial class Library : Rotation
     public static async Task<BitmapImage?> Thumb(string file, System.Threading.CancellationToken token = default)
     {
         if (!Video(file)) return await Task.Run(() => Read(file, 320), token);
-        var sf = await StorageFile.GetFileFromPathAsync(await Workshop.Render(Resolve(file), new(), 0, true, token));
-        using var thumb = await sf.GetThumbnailAsync(ThumbnailMode.VideosView, 320).AsTask(token);
-        if (thumb == null) return null;
-        using var s = thumb.AsStreamForRead();
-        return Decode(s, 320);
+        // Opening a collection must not transcode every video for a thumbnail.
+        // Ask Windows first and decode at most one frame on fallback.
+        var source = Resolve(file);
+        return await Task.Run(async () =>
+        {
+            try
+            {
+                var sf = await StorageFile.GetFileFromPathAsync(source).AsTask(token);
+                using var thumb = await sf.GetThumbnailAsync(ThumbnailMode.VideosView, 320).AsTask(token);
+                if (thumb?.Type == ThumbnailType.Image)
+                {
+                    using var stream = thumb.AsStreamForRead();
+                    return Decode(stream, 320);
+                }
+            }
+            catch (Exception) when (!token.IsCancellationRequested) { }
+            token.ThrowIfCancellationRequested();
+            var preview = await Workshop.Render(source, new(), 0, false, token, preview: 320);
+            return Read(preview, 320);
+        }, token);
     }
     public static string Export(string file, bool forLock = false)
     {

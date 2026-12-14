@@ -69,7 +69,7 @@ public partial class MainWindow
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint h, out uint id);
     string ForegroundApp()
     {
-        try { GetWindowThreadProcessId(GetForegroundWindow(), out var id); using var app = Process.GetProcessById((int)id); return app.ProcessName; } catch { return ""; }
+        try { if (GetWindowThreadProcessId(GetForegroundWindow(), out var id) == 0) return ""; using var app = Process.GetProcessById((int)id); return app.ProcessName; } catch { return ""; }
     }
     string SetupKey() => string.Join("|", connected.Keys.Order());
     internal static string? ResolveRule(IEnumerable<Rule> rules, DateTime now, string foreground, string? sky, int rise, int dusk, string setup)
@@ -104,8 +104,11 @@ public partial class MainWindow
         restoring = true;
         try
         {
-            foreach (var (id, r) in scene.Screens)
-                if ((id == "" || r.Independent && connected.ContainsKey(id)) && r.Current != null && !File.Exists(Library.Resolve(r.Current))) throw new IOException("Locate missing file " + Path.GetFileName(r.Current));
+            var sources = scene.Screens.Where(p => p.Key == "" || p.Value.Independent && connected.ContainsKey(p.Key))
+                .Select(p => p.Value.Current).OfType<string>().ToArray();
+            var missing = await Task.Run(() => sources.FirstOrDefault(f => !File.Exists(Library.Resolve(f))));
+            if (missing != null) throw new IOException("Locate missing file " + Path.GetFileName(missing));
+            if (exiting) return false;
             lib.Span = scene.Span; lib.Volume = scene.Volume;
             // Prepare the new shared surface under existing pins before retiring any of them.
             foreach (var (id, old) in scene.Screens.OrderBy(x => x.Key == "" ? 1 : x.Value.Independent ? 0 : 2))

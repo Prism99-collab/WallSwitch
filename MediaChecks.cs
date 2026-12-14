@@ -39,9 +39,14 @@ public partial class MainWindow
                     host = await DesktopHost.Play(playable, 1, () => log.WriteLine("failure"), new WindowInteropHelper(owner).Handle);
                     var surface = (VideoSurface)host.Content;
                     await Task.Delay(650);
+                    var position = surface.Player.Position;
                     int first = Brightness(surface);
                     await Task.Delay(500);
-                    log.WriteLine($"{Path.GetFileName(file)} thumbnail={thumb?.PixelWidth} time={surface.Player.Position} RGB={first},{Brightness(surface)}");
+                    int second = Brightness(surface);
+                    var player = surface.Player;
+                    if (player.NaturalVideoWidth <= 0 || player.NaturalVideoHeight <= 0 || player.Position == position)
+                        throw new IOException("Playback did not advance.");
+                    log.WriteLine($"{Path.GetFileName(file)} {player.NaturalVideoWidth}x{player.NaturalVideoHeight} thumbnail={thumb?.PixelWidth} time={player.Position} RGB={first},{second}");
                 }
                 catch (Exception e) { log.WriteLine(e.Message); }
                 finally { host?.Close(); }

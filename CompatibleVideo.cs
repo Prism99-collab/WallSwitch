@@ -55,8 +55,8 @@ internal static class CompatibleVideo
             var start = new ProcessStartInfo(exe) { CreateNoWindow = true, UseShellExecute = false };
             foreach (var arg in new[] { "-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file", "-f", "mov", "-i", path, "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-movflags", "+faststart", tmp }) start.ArgumentList.Add(arg);
             using var process = Process.Start(start) ?? throw new IOException("Could not open FFmpeg.");
-            try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(2)); }
-            catch (TimeoutException) { process.Kill(); await process.WaitForExitAsync(); throw; }
+            try { await process.WaitForExitAsync(token).WaitAsync(TimeSpan.FromMinutes(2), token); }
+            catch { if (!process.HasExited) process.Kill(); await process.WaitForExitAsync(); throw; }
             if (process.ExitCode != 0 || !File.Exists(tmp) || new FileInfo(tmp).Length == 0) throw new IOException("Cannot read this MP4 container.");
             File.Move(tmp, output, true);
             long total = 0;

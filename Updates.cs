@@ -153,7 +153,7 @@ public partial class MainWindow
             updateStatus = next == null ? $"You’re up to date. Checked at {DateTime.Now:t}." :
                 $"{next.Size / 1048576d:0.#} MB · {UpdateFeed.Architecture} · WallSwitch will save your library and reopen after installation.";
             updateTimer.Interval = TimeSpan.FromDays(1);
-            if (next != null && !IsVisible && lib.ShowTray && notified != next.Version.ToString())
+            if (next != null && InBackground && tray.Visible && notified != next.Version.ToString())
             {
                 notified = next.Version.ToString();
                 tray.ShowBalloonTip(5000, $"WallSwitch {next.Version} is ready", "Open WallSwitch to review and install the update.", Forms.ToolTipIcon.Info);

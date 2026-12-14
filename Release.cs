@@ -61,13 +61,13 @@ public partial class MainWindow
             ResizeMode = ResizeMode.NoResize,
             FontFamily = FontFamily,
             FontSize = 14,
-            Background = Ink("#181920"),
-            Foreground = Brushes.White,
+            Background = PopupFill,
+            Foreground = this.Foreground,
             Resources = new ResourceDictionary { MergedDictionaries = { Resources } },
             Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
         };
         var image = new Image { Height = 150, Stretch = Stretch.UniformToFill };
-        var title = Text("", 16, Brushes.White, true); title.Margin = new Thickness(0, 12, 0, 4);
+        var title = Text("", 16, this.Foreground, true); title.Margin = new Thickness(0, 12, 0, 4);
         var details = Text("", 13, Muted);
         var targets = new[] { "" }.Concat(connected.Keys).ToArray();
         var pick = Btn(NameOf(targetId), () => { });
@@ -102,7 +102,7 @@ public partial class MainWindow
     void InitRelease()
     {
         widgets.Items = lib.Widgets;
-        peakTimer.Tick += (_, _) => { widgets.Peaks.Enqueue(sensors.Peak()); while (widgets.Peaks.Count > 32) widgets.Peaks.Dequeue(); RedrawWidgets(); };
+        peakTimer.Tick += (_, _) => { if (widgetsPaused) return; widgets.Peaks.Enqueue(sensors.Peak()); while (widgets.Peaks.Count > 32) widgets.Peaks.Dequeue(); RedrawWidgets(); };
         tray.ContextMenuStrip!.Items.Insert(0, new System.Windows.Forms.ToolStripMenuItem("Quick controls", null, (_, _) => Quick()));
         tray.MouseClick += (_, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Middle) Quick(); };
         if (testing) return;
@@ -120,6 +120,7 @@ public partial class MainWindow
     void StartRelease()
     {
         if (testing) return;
+        Microsoft.Win32.SystemEvents.SessionSwitch += SessionSwitch;
         StartUpdates();
         WatchFolder();
         if (lib.Widgets.Count > 0) ApplyWidgets();
@@ -132,6 +133,7 @@ public partial class MainWindow
     }
     void StopRelease()
     {
+        if (!testing) Microsoft.Win32.SystemEvents.SessionSwitch -= SessionSwitch;
         StopUpdates();
         if (hotHandle != 0) UnregisterHotKey(hotHandle, 420);
         watcher?.Dispose(); watcher = null; peakTimer.Stop(); if (!statsBusy) sensors.Dispose(); flyout?.Close(); proofRequest?.Cancel();

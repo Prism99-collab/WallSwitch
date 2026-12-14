@@ -211,33 +211,44 @@ public partial class MainWindow
         catch (Exception e) { Log("Folder error", e.Message); }
     }
     StackPanel? dragPanel;
-    void CardActions(StackPanel panel, Grid image, string file)
+    void CardActions(StackPanel panel, Grid image)
     {
         Point start = default;
         panel.PreviewMouseLeftButtonDown += (_, e) => { dragPanel = panel; start = e.GetPosition(panel); }; panel.PreviewMouseLeftButtonUp += (_, _) => dragPanel = null;
         panel.MouseMove += (_, e) =>
         {
-            if (e.LeftButton == MouseButtonState.Pressed && panel == dragPanel && (e.GetPosition(panel) - start).Length > 8 && lib.Files.Contains(file)) DragDrop.DoDragDrop(panel, new DataObject("WallSwitch.Card", file), DragDropEffects.Move);
+            if (e.LeftButton == MouseButtonState.Pressed && panel == dragPanel && panel.Tag is string file && (e.GetPosition(panel) - start).Length > 8 && lib.Files.Contains(file)) DragDrop.DoDragDrop(panel, new DataObject("WallSwitch.Card", file), DragDropEffects.Move);
         };
         panel.AllowDrop = true;
-        panel.Drop += (_, e) => { if (e.Data.GetData("WallSwitch.Card") is string from && lib.Files.Contains(file) && from != file) { e.Handled = true; Move(from, lib.Files.IndexOf(file) - lib.Files.IndexOf(from)); } };
-        if (!Video(file)) return;
-        MediaElement? player = null; int request = 0;
-        void Close() { request++; if (player != null) { player.Close(); image.Children.Remove(player); player = null; } }
-        panel.MouseLeave += (_, _) => Close(); panel.Unloaded += (_, _) => Close();
+        panel.Drop += (_, e) => { if (e.Data.GetData("WallSwitch.Card") is string from && panel.Tag is string file && lib.Files.Contains(file) && from != file) { e.Handled = true; Move(from, lib.Files.IndexOf(file) - lib.Files.IndexOf(from)); } };
+        MediaElement? player = null;
+        System.Threading.CancellationTokenSource? hover = null;
+        void Close()
+        {
+            hover?.Cancel(); hover = null;
+            if (player != null) { player.Close(); image.Children.Remove(player); player = null; }
+        }
+        image.Tag = (Action)Close;
+        panel.MouseLeave += (_, _) => Close();
+        panel.IsVisibleChanged += (_, _) => { if (!panel.IsVisible) Close(); };
         panel.MouseEnter += async (_, _) =>
         {
-            if (!lib.HoverVideos || BatteryPower) return;
-            int current = ++request; await Task.Delay(550);
-            if (current != request || !panel.IsMouseOver) return;
+            if (!lib.HoverVideos || InBackground || BatteryPower || panel.Tag is not string file || !Video(file)) return;
+            Close();
+            using var request = new System.Threading.CancellationTokenSource();
+            hover = request;
             try
             {
-                var path = await Workshop.Render(Resolve(file), new(), 0, lib.Hardware, default);
-                if (current != request || !panel.IsMouseOver) return;
+                await Task.Delay(550, request.Token);
+                if (!panel.IsMouseOver || InBackground) return;
+                var path = await Workshop.Render(Resolve(file), new(), 0, lib.Hardware, request.Token);
+                if (request.IsCancellationRequested || !panel.IsMouseOver || InBackground) return;
                 player = new MediaElement { IsMuted = true, LoadedBehavior = MediaState.Manual, Stretch = Stretch.UniformToFill, Source = new Uri(path), IsHitTestVisible = false };
-                player.MediaFailed += (_, _) => Close(); image.Children.Insert(1, player); player.Play();
+                player.MediaFailed += (sender, _) => { if (sender == player) Close(); };
+                image.Children.Insert(1, player); player.Play();
             }
-            catch { Close(); }
+            catch { if (hover == request) Close(); }
+            finally { if (hover == request) hover = null; }
         };
     }
 }

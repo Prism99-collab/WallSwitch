@@ -42,7 +42,7 @@ public partial class MainWindow
         if (Countdown.Text != text) { Countdown.Text = text; Countdown.FontSize = text.Length > 5 ? 10 : 13; }
         bool animate = show && lib.Animate && SystemParameters.ClientAreaAnimation && !blocked && IsVisible && WindowState != WindowState.Minimized && LibraryPage.IsVisible;
         if (animate != ringTimer.IsEnabled) ringTimer.IsEnabled = animate;
-        if (show && !animate) DrawClock();
+        if (show && !animate && !InBackground && LibraryPage.IsVisible) DrawClock();
         var label = show ? "WallSwitch · " + NameOf(targetId) + " · " + text : "WallSwitch";
         if (tray.Text != label) tray.Text = label;
     }
@@ -112,7 +112,7 @@ public partial class MainWindow
             string f = (string)item.Tag;
             bool picked = marked.Contains(f);
             ((Border)item.Children[0]).BorderBrush = f == selected || picked ? Accent : Brushes.Transparent;
-            ((TextBlock)item.Children[1]).Foreground = lib.Style == 3 ? Foreground : f == selected || picked ? Accent : Brushes.White;
+            ((TextBlock)item.Children[1]).Foreground = f == selected || picked ? Accent : Foreground;
             item.Background = picked ? (Brush)Resources["Selection"] : Brushes.Transparent;
         }
     }
@@ -122,10 +122,10 @@ public partial class MainWindow
         var display = targetId;
         var files = marked.Count > 0 ? lib.Files.Concat(gallery).Where(marked.Contains).Distinct().ToList() : (Active.Playlist ?? lib.Files).ToList();
         OpenPage("Playlist  ·  " + NameOf(targetId));
-        var list = new ListBox { SelectionMode = SelectionMode.Extended, Background = Brushes.Transparent, Foreground = Brushes.White, BorderThickness = new Thickness(0), AllowDrop = true, Height = Math.Max(280, ActualHeight - 320), ItemContainerStyle = new Style(typeof(ListBoxItem)) };
+        var list = new ListBox { SelectionMode = SelectionMode.Extended, Background = Brushes.Transparent, Foreground = this.Foreground, BorderThickness = new Thickness(0), AllowDrop = true, Height = Math.Max(280, ActualHeight - 320), ItemContainerStyle = new Style(typeof(ListBoxItem)) };
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
         list.ItemContainerStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(12, 9, 12, 9)));
-        list.ItemContainerStyle.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.White));
+        list.ItemContainerStyle.Setters.Add(new Setter(Control.ForegroundProperty, this.Foreground));
         list.ItemContainerStyle.Setters.Add(new Setter(Control.BackgroundProperty, PanelBrush));
         list.ItemContainerStyle.Setters.Add(new Setter(MarginProperty, new Thickness(0, 2, 0, 2)));
         list.ItemContainerStyle.Setters.Add(new Setter(Control.TemplateProperty, Resources["PlaylistItem"]));
@@ -170,7 +170,7 @@ public partial class MainWindow
         }));
         void Finish()
         {
-            Active.Remaining.Clear(); Active.Ready = null; Active.Warm = null; Active.OnlyStars = false;
+            Active.Remaining.Clear(); Active.ClearWarm(); Active.OnlyStars = false;
             marked.Clear(); Back(this, new()); PaintCards(); Save();
         }
         var apply = Btn("Save playlist", async () =>

@@ -6,7 +6,7 @@
  <Grid.LayoutTransform><ScaleTransform x:Name="LayoutScale"/></Grid.LayoutTransform>
  <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition/></Grid.RowDefinitions>
  <Grid Grid.RowSpan="2" IsHitTestVisible="False" ClipToBounds="True"><Grid x:Name="GlassLayers" Margin="-32"><Image x:Name="Backdrop" Stretch="UniformToFill"/><Image x:Name="IncomingGlass" Stretch="UniformToFill" Opacity="0"/></Grid><Border x:Name="Shade" Background="#AE0C0E16"/><Border x:Name="Wash"/></Grid>
- <Border BorderBrush="#2B2C35" BorderThickness="0,0,0,1" Background="{DynamicResource Rail}" TextElement.Foreground="White">
+ <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Background="{DynamicResource Rail}" TextElement.Foreground="{DynamicResource BodyInk}">
  <Grid Margin="24,0,12,0">
  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
  <Path Data="M0,24 L10,4 Q12,0 15,4 L19,12 L15,20 L13,16 L9,24 Z M14,24 L24,4 Q26,0 29,4 L39,24 L30,24 L26.5,16 L23,24 Z" Fill="{DynamicResource Accent}" VerticalAlignment="Center"/>
@@ -19,12 +19,12 @@
  <Button Click="Add" ToolTip="Add files   Ctrl+O" Margin="0,0,9,0" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="AddLabel" Text="Add files" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button>
  <Button Click="Displays" Background="Transparent" ToolTip="Manage displays" Padding="10,8"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="DisplayCount"/></StackPanel></Button>
  <Button Style="{StaticResource Icon}" Content="&#xE713;" ToolTip="Settings" Click="Settings" /><Button Style="{StaticResource Icon}" Content="&#xEA80;" ToolTip="Shortcuts and tips" Click="Tips" /><Button Style="{StaticResource Icon}" Content="&#xE712;" ToolTip="More" Click="More" />
- <Border Width="1" Height="20" Background="#393A45" Margin="12,0"/>
- <Button Style="{StaticResource Icon}" Content="&#xE921;" ToolTip="Minimize" Click="Minimize" /><Button Style="{StaticResource Icon}" Content="&#xE922;" ToolTip="Maximize or restore" Click="Maximize" /><Button Style="{StaticResource Icon}" Content="&#xE8BB;" ToolTip="Close" Click="CloseWindow" />
+ <Border Width="1" Height="20" Background="{DynamicResource Rule}" Margin="12,0"/>
+ <Button Style="{StaticResource Icon}" Content="&#xE921;" ToolTip="Minimize" Click="Minimize" /><Button Style="{StaticResource Icon}" Content="&#xE922;" ToolTip="Maximize or restore" Click="Maximize" /><Button Style="{StaticResource Icon}" Content="&#xE8BB;" ToolTip="Minimize to system tray" Click="CloseWindow" />
  </StackPanel></Grid></Border>
  <Grid Grid.Row="1" x:Name="LibraryPage">
  <Grid.ColumnDefinitions><ColumnDefinition Width="208"/><ColumnDefinition/></Grid.ColumnDefinitions>
- <Border Background="{DynamicResource Rail}" TextElement.Foreground="White" BorderThickness="0,0,1,0" BorderBrush="#2B2C35" Padding="12,16,12,16">
+ <Border Background="{DynamicResource Rail}" TextElement.Foreground="{DynamicResource BodyInk}" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource Rule}" Padding="12,16,12,16">
  <DockPanel>
  <StackPanel x:Name="TransportPanel" DockPanel.Dock="Bottom">
  <Button x:Name="Stop" Content="Stop live wallpaper" Visibility="Collapsed" Click="StopLive" Margin="0,0,0,12"/>
@@ -33,15 +33,15 @@
  <Grid><TextBlock x:Name="Now" Foreground="{DynamicResource Accent}" FontFamily="{StaticResource Bold}" FontSize="12" VerticalAlignment="Center"/>
  <Button Content="&#xE916;" ToolTip="Show or hide countdown" Click="ShowTime" Style="{StaticResource Icon}" HorizontalAlignment="Right" Width="36" Height="36" FontSize="14"/></Grid>
  <Grid Margin="0,4,0,8"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
- <Border CornerRadius="7" Height="60" Background="#22232C"><Border.OpacityMask><VisualBrush><VisualBrush.Visual><Border Width="120" Height="74" Background="White" CornerRadius="8"/></VisualBrush.Visual></VisualBrush></Border.OpacityMask><Image x:Name="Playing" Stretch="UniformToFill"/></Border>
- <Grid x:Name="ClockBox" Grid.Column="1" Height="60" Width="60" Margin="8,0,0,0"><Ellipse Stroke="#4C4D5B" StrokeThickness="3"/><Path x:Name="Ring" Stroke="{DynamicResource Accent}" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><TextBlock x:Name="Countdown" FontSize="13" FontFamily="Consolas" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid></Grid>
+ <Border CornerRadius="7" Height="60" Background="{DynamicResource ControlFill}"><Border.OpacityMask><VisualBrush><VisualBrush.Visual><Border Width="120" Height="74" Background="White" CornerRadius="8"/></VisualBrush.Visual></VisualBrush></Border.OpacityMask><Image x:Name="Playing" Stretch="UniformToFill"/></Border>
+ <Grid x:Name="ClockBox" Grid.Column="1" Height="60" Width="60" Margin="8,0,0,0"><Ellipse Stroke="{DynamicResource TrackFill}" StrokeThickness="3"/><Path x:Name="Ring" Stroke="{DynamicResource Accent}" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><TextBlock x:Name="Countdown" FontSize="13" FontFamily="Consolas" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid></Grid>
  <TextBlock x:Name="NowTitle" FontSize="13" FontFamily="{StaticResource Bold}" TextTrimming="CharacterEllipsis"/>
  <Grid x:Name="Upcoming" Margin="0,8,0,6" Height="34">
   <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
   <Grid x:Name="UpcomingFrame" Height="28" SizeChanged="Round"><Image x:Name="NextImage" Stretch="UniformToFill"/></Grid>
   <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
-   <TextBlock x:Name="NextStatus" FontFamily="{StaticResource Bold}" FontSize="10" Foreground="{StaticResource Muted}"/>
-   <TextBlock x:Name="NextTitle" FontSize="12" Foreground="White" TextTrimming="CharacterEllipsis"/>
+   <TextBlock x:Name="NextStatus" FontFamily="{StaticResource Bold}" FontSize="10" Foreground="{DynamicResource Muted}"/>
+   <TextBlock x:Name="NextTitle" FontSize="12" Foreground="{DynamicResource BodyInk}" TextTrimming="CharacterEllipsis"/>
   </StackPanel>
   <Button x:Name="DismissNext" Visibility="Collapsed" Grid.Column="2" Click="ClearNext" Content="&#xE711;" ToolTip="Clear queued wallpaper" Style="{StaticResource Icon}" Width="28" Height="28" MinHeight="28" FontSize="11"/>
  </Grid>
@@ -55,17 +55,17 @@
  <StackPanel>
  <TextBlock x:Name="RailLabel" Text="MY LIBRARY" FontSize="11" VerticalAlignment="Center" FontFamily="{StaticResource Bold}" Foreground="{DynamicResource Accent}" Margin="12,1,0,14"/>
  <StackPanel x:Name="Nav"/>
- <Border Height="1" Margin="10,9" Background="#30313B"/>
- <Button x:Name="AddFolderButton" Click="Folder" Background="Transparent" HorizontalContentAlignment="Left" Foreground="{StaticResource Muted}" Padding="12,9"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xED25;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="FolderLabel" Text="Add folder" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button>
+ <Border Height="1" Margin="10,9" Background="{DynamicResource Rule}"/>
+ <Button x:Name="AddFolderButton" Click="Folder" Background="Transparent" HorizontalContentAlignment="Left" Foreground="{DynamicResource Muted}" Padding="12,9"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xED25;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="FolderLabel" Text="Add folder" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button>
  </StackPanel></DockPanel></Border>
  <DockPanel Grid.Column="1" Margin="24,0">
  <DockPanel DockPanel.Dock="Top" Height="52" Margin="0,8,0,0"><Button x:Name="IdentifyButton" Click="Identify" DockPanel.Dock="Right" Content="Identify" FontSize="12" Padding="12,6"/>
  <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"><StackPanel x:Name="TargetStrip" Orientation="Horizontal"/></ScrollViewer></DockPanel>
  <Grid>
  <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition Height="1.65*" MinHeight="336"/><RowDefinition Height="64"/><RowDefinition Height="*" MinHeight="104"/><RowDefinition Height="40"/></Grid.RowDefinitions>
- <StackPanel Orientation="Horizontal"><TextBlock VerticalAlignment="Center" x:Name="Heading" MaxWidth="296" TextTrimming="CharacterEllipsis" FontSize="25" FontFamily="{StaticResource Bold}"/><TextBlock VerticalAlignment="Center" x:Name="Count" Margin="12,4,0,0" FontSize="16" Foreground="{StaticResource Muted}"/></StackPanel>
- <Border Width="220" HorizontalAlignment="Right" Background="#20212A" CornerRadius="8" Height="36" Padding="12,0">
- <DockPanel><TextBlock Foreground="White" Text="&#xE721;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><Grid><TextBlock x:Name="Hint" Text="Search library" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/><TextBox x:Name="Query" Background="Transparent" Foreground="White" CaretBrush="White" BorderThickness="0" VerticalContentAlignment="Center" TextChanged="Search"/></Grid></DockPanel></Border>
+ <StackPanel Orientation="Horizontal"><TextBlock VerticalAlignment="Center" x:Name="Heading" MaxWidth="296" TextTrimming="CharacterEllipsis" FontSize="25" FontFamily="{StaticResource Bold}"/><TextBlock VerticalAlignment="Center" x:Name="Count" Margin="12,4,0,0" FontSize="16" Foreground="{DynamicResource Muted}"/></StackPanel>
+ <Border Width="220" HorizontalAlignment="Right" Background="{DynamicResource InputFill}" CornerRadius="8" Height="36" Padding="12,0">
+ <DockPanel><TextBlock Foreground="{DynamicResource BodyInk}" Text="&#xE721;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><Grid><TextBlock x:Name="Hint" Text="Search library" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/><TextBox x:Name="Query" Background="Transparent" Foreground="{DynamicResource BodyInk}" CaretBrush="{DynamicResource BodyInk}" BorderThickness="0" VerticalContentAlignment="Center" TextChanged="Search"/></Grid></DockPanel></Border>
  <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="18"/><ColumnDefinition Width="294"/></Grid.ColumnDefinitions>
  <Grid x:Name="Hero" TextElement.Foreground="White" SizeChanged="Round" Background="#1D1E26">
  <Image x:Name="Poster" Stretch="UniformToFill"/>
@@ -83,14 +83,14 @@
  <Button Style="{StaticResource Float}" Content="&#xE76B;" Click="Prev" ToolTip="Previous preview"/>
  <Button Style="{StaticResource Float}" Content="&#xE76C;" Click="Next" Margin="8,0,0,0" ToolTip="Next preview"/>
  </StackPanel></Grid>
- <Border x:Name="PlayerPanel" TextElement.Foreground="White" Grid.Column="2" Background="{DynamicResource Surface}" CornerRadius="16" Padding="18,12" BorderThickness="1" BorderBrush="#2B2D38">
+ <Border x:Name="PlayerPanel" TextElement.Foreground="{DynamicResource BodyInk}" Grid.Column="2" Background="{DynamicResource Surface}" CornerRadius="16" Padding="18,12" BorderThickness="1" BorderBrush="{DynamicResource Rule}">
  <Grid><Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition Height="0.72*"/><RowDefinition/><RowDefinition Height=".25*"/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
  <TextBlock x:Name="RotationTitle" TextTrimming="CharacterEllipsis" Margin="0,0,50,0" Text="Rotation" FontSize="16" VerticalAlignment="Center" FontFamily="{StaticResource Bold}"/>
  <CheckBox x:Name="Auto" Click="Toggle" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="Start or pause rotation"/>
- <Border Grid.Row="1" Background="#121319" CornerRadius="8" Height="42" Padding="3"><Grid><Border x:Name="ModeSlide" Width="125" Height="36" HorizontalAlignment="Left" Background="{DynamicResource Selection}" CornerRadius="7"><Border.RenderTransform><TranslateTransform x:Name="ModeX"/></Border.RenderTransform></Border><UniformGrid Columns="2"><Button Background="Transparent" x:Name="Order" Click="Mode" Padding="3" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8FD;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="OrderLabel" Text="In order" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button><Button Background="Transparent" x:Name="Shuffle" Click="Mode" Padding="3" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B1;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="ShuffleLabel" Text="Shuffle" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button></UniformGrid></Grid></Border>
- <TextBlock x:Name="EveryLabel" Text="Change every" FontSize="14" VerticalAlignment="Center" Grid.Row="2" Foreground="{StaticResource Muted}"/>
+ <Border Grid.Row="1" Background="{DynamicResource ModeFill}" CornerRadius="8" Height="42" Padding="3"><Grid><Border x:Name="ModeSlide" Width="125" Height="36" HorizontalAlignment="Left" Background="{DynamicResource Selection}" CornerRadius="7"><Border.RenderTransform><TranslateTransform x:Name="ModeX"/></Border.RenderTransform></Border><UniformGrid Columns="2"><Button Background="Transparent" x:Name="Order" Click="Mode" Padding="3" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8FD;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="OrderLabel" Text="In order" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button><Button Background="Transparent" x:Name="Shuffle" Click="Mode" Padding="3" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B1;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="ShuffleLabel" Text="Shuffle" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button></UniformGrid></Grid></Border>
+ <TextBlock x:Name="EveryLabel" Text="Change every" FontSize="14" VerticalAlignment="Center" Grid.Row="2" Foreground="{DynamicResource Muted}"/>
  <Button Grid.Row="2" Click="Intervals" HorizontalAlignment="Right" Background="Transparent" Padding="7"><StackPanel Orientation="Horizontal"><TextBlock x:Name="Interval" VerticalAlignment="Center"/><TextBlock Text="&#xE70D;" FontSize="11" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="8,0,0,0"/></StackPanel></Button>
- <TextBlock Grid.Row="3" x:Name="FitLabel" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+ <TextBlock Grid.Row="3" x:Name="FitLabel" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
  <UniformGrid Columns="3" Grid.Row="4" x:Name="FitButtons"/>
  <Button Grid.Row="6" Style="{StaticResource Primary}" Padding="5,0" x:Name="Apply" Click="Desktop" Height="40"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="ApplyText" VerticalAlignment="Center"/></StackPanel></Button>
  <Button Grid.Row="7" x:Name="Lock" Click="LockImage" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72E;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="LockLabel" Text="Set lock screen" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button>
@@ -102,11 +102,11 @@
  <Button x:Name="EditList" Click="EditPlaylist" Content="Playlist" ToolTip="Ctrl + click cards to build a playlist for this display" FontSize="13" Margin="0,0,8,0"/><Button Style="{StaticResource Icon}" Content="&#xE8F1;" ToolTip="Change thumbnail size" Foreground="{DynamicResource BodyInk}" Click="Density" /><Button Style="{StaticResource Icon}" Content="&#xE8CB;" ToolTip="Sort collection" Foreground="{DynamicResource BodyInk}" Click="SortFiles" />
  </StackPanel>
  <ScrollViewer Margin="-4,0,-10,0" Grid.Row="3" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" x:Name="Scroll" ScrollChanged="Scrolled"><StackPanel><Border x:Name="TopSpace"/><WrapPanel x:Name="Cards"/><Border x:Name="BottomSpace"/></StackPanel></ScrollViewer>
- <TextBlock Grid.Row="4" x:Name="Status" Foreground="{StaticResource Muted}" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"/>
+ <TextBlock Grid.Row="4" x:Name="Status" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"/>
  </Grid></DockPanel></Grid>
- <Grid Grid.Row="1" x:Name="Page" TextElement.Foreground="White" Visibility="Collapsed" Margin="40,20,40,24">
+ <Grid Grid.Row="1" x:Name="Page" TextElement.Foreground="{DynamicResource BodyInk}" Visibility="Collapsed" Margin="40,20,40,24">
  <Grid.RowDefinitions><RowDefinition Height="55"/><RowDefinition Height="58"/><RowDefinition/></Grid.RowDefinitions>
- <DockPanel><TextBlock DockPanel.Dock="Right" x:Name="ImportStatus" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="12" MaxWidth="420" TextTrimming="CharacterEllipsis"/><Button Style="{StaticResource Icon}" Content="&#xE72B;" ToolTip="Back to library" Foreground="White" Click="Back" /><TextBlock x:Name="PageTitle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="14,0" FontSize="26" FontFamily="{StaticResource Bold}"/></DockPanel>
+ <DockPanel><TextBlock DockPanel.Dock="Right" x:Name="ImportStatus" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12" MaxWidth="420" TextTrimming="CharacterEllipsis"/><Button Style="{StaticResource Icon}" Content="&#xE72B;" ToolTip="Back to library" Foreground="{DynamicResource BodyInk}" Click="Back" /><TextBlock x:Name="PageTitle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="14,0" FontSize="26" FontFamily="{StaticResource Bold}"/></DockPanel>
  <StackPanel x:Name="Tabs" Orientation="Horizontal" Grid.Row="1"/>
  <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition x:Name="ProofWidth" Width="0"/><ColumnDefinition/></Grid.ColumnDefinitions>
  <StackPanel x:Name="ProofPanel" Margin="0,8,20,0" ClipToBounds="True"/>

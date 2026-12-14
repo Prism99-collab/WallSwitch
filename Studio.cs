@@ -67,6 +67,9 @@ internal static class Workshop
         var start = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
         foreach (var a in args) start.ArgumentList.Add(a);
         using var process = Process.Start(start) ?? throw new IOException("Could not start FFmpeg.");
+        try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
+        catch (InvalidOperationException) { }
+        catch (System.ComponentModel.Win32Exception) { }
         var errors = process.StandardError.ReadToEndAsync();
         try { await process.WaitForExitAsync(token).WaitAsync(TimeSpan.FromMinutes(20), token); }
         catch { if (!process.HasExited) process.Kill(); await process.WaitForExitAsync(); throw; }
@@ -85,6 +88,7 @@ internal static class Workshop
         try
         {
             string result = (await process.StandardOutput.ReadToEndAsync(token).WaitAsync(TimeSpan.FromSeconds(10), token)).Trim();
+            if (probes.Count >= 1024) probes.Clear();
             return probes[key] = result is "hevc" or "av1" or "vp9" or "vp8";
         }
         finally { if (!process.HasExited) process.Kill(); }
@@ -111,7 +115,8 @@ internal static class Workshop
             if (File.Exists(output)) return output;
             async Task<bool> Encode(bool gpu)
             {
-                var args = new List<string> { "-v", "error", "-nostdin", "-y", "-protocol_whitelist", "file" };
+                var threads = Math.Clamp(Environment.ProcessorCount / 3, 1, 4).ToString(CultureInfo.InvariantCulture);
+                var args = new List<string> { "-v", "error", "-nostdin", "-y", "-protocol_whitelist", "file", "-threads", threads, "-filter_threads", threads };
                 if (gpu) args.AddRange(new[] { "-hwaccel", "auto" });
                 if (movie && edit.Start > 0) args.AddRange(new[] { "-ss", edit.Start.ToString(CultureInfo.InvariantCulture) });
                 args.AddRange(new[] { "-i", path, "-map", "0:v:0", "-map_metadata", "-1" });
@@ -119,7 +124,7 @@ internal static class Workshop
                 if (filters.Length > 0) args.AddRange(new[] { "-vf", filters });
                 if (video) args.AddRange(new[] { "-map", "0:a:0?", "-c:a", "aac", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart" });
                 else args.AddRange(new[] { "-frames:v", "1", "-update", "1" });
-                args.Add(temp);
+                args.AddRange(new[] { "-threads", threads, temp });
                 return await Run(exe, args, token) && File.Exists(temp) && new FileInfo(temp).Length > 0;
             }
             if (!(video && hardware && await Encode(true)) && !await Encode(false)) throw new IOException("Unable to render this source. Check the file and trim range.");
@@ -139,7 +144,7 @@ internal static class Workshop
 public partial class MainWindow
 {
     CancellationTokenSource? proofRequest;
-    TextBox Entry(string initial, int width = 180) => new() { Text = initial, Width = width, Height = 36, Background = Ink("#20212A"), Foreground = Brushes.White, CaretBrush = Brushes.White, Padding = new Thickness(8, 4, 8, 4), VerticalContentAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(0) };
+    TextBox Entry(string initial, int width = 180) => new() { Text = initial, Width = width, Height = 36, Background = ControlFill, Foreground = this.Foreground, CaretBrush = this.Foreground, Padding = new Thickness(8, 4, 8, 4), VerticalContentAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(0) };
     StackPanel Line(params FrameworkElement[] elements)
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal };

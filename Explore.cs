@@ -35,7 +35,7 @@ public partial class MainWindow
     }
     async Task<Details> Inspect(string file)
     {
-        var info = new FileInfo(Resolve(file));
+        var info = await Task.Run(() => { var f = new FileInfo(Resolve(file)); f.Refresh(); return f; });
         if (metadata.TryGetValue(file, out var cached) && cached.Size == info.Length && cached.Stamp == info.LastWriteTimeUtc.Ticks) return cached;
         var thumb = thumbs.GetValueOrDefault(file) ?? await Thumb(file) ?? throw new IOException();
         var sf = await Windows.Storage.StorageFile.GetFileFromPathAsync(Video(file) ? await Workshop.Render(info.FullName, new(), 0, lib.Hardware, default) : info.FullName);

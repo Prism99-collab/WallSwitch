@@ -50,6 +50,17 @@ public partial class MainWindow
                         "Opening must render without resetting playback");
                     w.Hide(); w.OpenWindow();
                     Check(w.IsVisible && IsWindowVisible(handle.Handle) && l.Due == due, "Reopen from tray");
+                    l.ShowTray = false; l.Tray = false;
+                    w.Close();
+                    Check(!w.IsVisible && !w.exiting && w.NeedsTray && w.timer.IsEnabled && !w.glassTimer.IsEnabled &&
+                          !w.ringTimer.IsEnabled && w.Movie.Source == null && w.previewRequest == null, "Close idle app to tray");
+                    var snapshots = Enumerable.Range(1, 32).Select(i => { l.Volume = i; return l.SaveAsync(); }).ToArray();
+                    l.Volume = 0; l.Save();
+                    await Task.WhenAll(snapshots);
+                    Check(Library.Load().Volume == 0 && !File.Exists(Path.Combine(Library.Root, "library.json.tmp")), "Ordered exit save");
+                    w.OpenWindow();
+                    Check(w.IsVisible && !w.NeedsTray && l.Due == due, "Hidden icon preference on reopen");
+                    l.ShowTray = true;
 
                     // Simulate a missing shell, then restore to our own off-screen
                     // HWND. Never parent a test surface to the user's desktop.
@@ -67,10 +78,35 @@ public partial class MainWindow
                     Check(!l.Busy && w.stillCover == prior, "No duplicate restore");
                     Check(!await w.Change("", Path.Combine(Library.Root, "missing.png"), false) &&
                         w.stillCover == prior && l.Current == l.Files[0], "Missing media must preserve wallpaper");
-                    File.WriteAllText(report, "PASS hidden tray startup, first open, Glass, reopen, timer, delayed desktop and missing media");
+                    var clip = Path.Combine(AppContext.BaseDirectory, "Northern Drift.mp4");
+                    l.Files.Add(clip); l.Running = true; l.Animate = true; l.Reset();
+                    Check(await w.Change("", clip), "video before close");
+                    var host = w.live!;
+                    var surface = (VideoSurface)host.Content;
+                    w.sessionLocked = true; w.Playback();
+                    Check(surface.Paused && !w.glassTimer.IsEnabled, "Locked session must pause wallpaper and Glass");
+                    w.sessionLocked = false; w.Playback();
+                    Check(!surface.Paused, "Unlocked session must resume playback");
+                    w.Choose(clip);
+                    due = l.Due;
+                    w.Close();
+                    var position = surface.Player.Position;
+                    await Until(() => surface.Player.Position > position, "playback continued while hidden");
+                    Check(w.NeedsTray && !w.IsVisible && !w.exiting && w.live == host && !w.ringTimer.IsEnabled &&
+                        !w.glassTimer.IsEnabled && w.Movie.Source == null && w.Poster.Source == null, "Close live session to tray");
+                    w.OpenWindow();
+                    Check(w.IsVisible && l.Due == due && w.live == host, "Restore live session without restarting playback");
+                    Check(w.Poster.Source is DrawingImage, "Restore shared live preview");
+                    Check(w.glassPlayer == surface.Player, "Restore Glass player");
+                    w.Close();
+                    var menu = w.tray.ContextMenuStrip!;
+                    Check(menu.Items[menu.Items.Count - 1].Text == "Exit WallSwitch", "Tray menu exit");
+                    menu.Items[menu.Items.Count - 1].PerformClick();
+                    Check(w.exiting && !w.timer.IsEnabled && host.Content == null && w.spareHost == null, "Tray exit cleanup");
+                    File.WriteAllText(report, "PASS hidden startup, idle and live Close, tray icon recovery, background playback, reopen, tray Exit, Glass, delayed desktop and missing media");
                 }
                 catch (Exception e) { File.WriteAllText(report, e.ToString()); Environment.ExitCode = 1; }
-                finally { w.Quit(); }
+                finally { if (!w.exiting) w.Quit(); }
             }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             w.RunWindow(app, true);
         }
@@ -295,6 +331,18 @@ public partial class MainWindow
                     w.Studio(duplicate); await Task.Delay(1200); Snapshot("studio");
                     w.Back(w, new());
                     l.Style = 3; l.Glass = false; w.Palette(); w.Translate(); await Task.Delay(320); Snapshot("light");
+                    w.Preferences(5); await Task.Delay(280); Snapshot("light-settings");
+                    static double Luminance(Brush brush) => Light(((SolidColorBrush)brush).Color);
+                    Check(Luminance(w.Background) > .8 && Luminance(w.PanelBrush) > .95 &&
+                        Luminance((Brush)w.Resources["Rail"]) > .9 && Luminance(w.PageTitle.Foreground) < .1 &&
+                        Luminance(w.ControlFill) > .75 && Luminance(w.Muted) < .17 &&
+                        Luminance(w.Accent) < .1 && Luminance(w.Query.Foreground) < .1, "Light theme contrast");
+                    w.Preferences(4); await Task.Delay(240); Snapshot("light-system");
+                    Check(Luminance(w.updateHeading!.Foreground) < .1, "Light update text");
+                    l.Style = 0; w.Palette(); w.Preferences(0);
+                    Check(Luminance(w.PanelBrush) < .1 && Luminance(w.Muted) > .5 && Luminance(w.PageTitle.Foreground) > .8,
+                        "Restoring dark theme");
+                    w.Back(w, new());
                     l.Language = 2; w.Translate(); Check(w.SectionName.Text == "المجموعة", "language");
                     var details = await w.Inspect(duplicate); Check(details.Height == 2160, "metadata");
                     var preset = new Grade { Zoom = 1.5, Mirror = true, Flip = true, Warmth = .2, Blur = 2, Vignette = true, Light = .1 };
