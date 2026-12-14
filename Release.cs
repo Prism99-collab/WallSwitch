@@ -138,6 +138,11 @@ public partial class MainWindow
     async void CheckExplorer()
     {
         if (DateTime.UtcNow < retryShell || syncing || restoring || exiting || Sessions().Any(x => x.r.Busy)) return;
+        if (waitingForDesktop)
+        {
+            if (DesktopReady) await RestoreSessions();
+            return;
+        }
         if (!pins.Values.Append(live).Append(stillCover).Any(w => w?.Tag is nint tag && !IsWindow(tag))) return;
         retryShell = DateTime.UtcNow.AddSeconds(10);
         if (FindWindow("Progman", null) != 0) await RestoreSessions();

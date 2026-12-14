@@ -13,6 +13,69 @@ public partial class MainWindow
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetParent")]
     static extern nint NativeParent(nint child);
     static bool testing;
+    static void CheckStartup()
+    {
+        testing = true;
+        Library.Root = Path.Combine(Path.GetTempPath(), "WallSwitchTest-" + Guid.NewGuid());
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        const string report = "Tools/startup-test.txt";
+        try
+        {
+            var w = new MainWindow { ShowActivated = false, ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000 };
+            var l = w.lib;
+            l.Glass = true; l.Current = l.Files[0]; l.Selected = l.Files[1]; w.Palette();
+            var handle = new System.Windows.Interop.WindowInteropHelper(w);
+            bool shown = false;
+            w.IsVisibleChanged += (_, _) => shown |= w.IsVisible;
+            w.Dispatcher.InvokeAsync(async () =>
+            {
+                static void Check(bool ok, string why) { if (!ok) throw new Exception(why); }
+                static async Task Until(Func<bool> ready, string why)
+                {
+                    var timeout = System.Diagnostics.Stopwatch.StartNew();
+                    while (!ready() && timeout.ElapsedMilliseconds < 8000) await Task.Delay(20);
+                    Check(ready(), why);
+                }
+                try
+                {
+                    Check(!shown && !w.IsVisible && handle.Handle != 0 && !IsWindowVisible(handle.Handle),
+                        "Tray launch exposed the window before Open");
+                    Check(w.timer.IsEnabled && !w.waitingForDesktop && w.stillCover == null && w.live == null &&
+                        w.Poster.Source == null && w.Backdrop.Source == null, "Unexpected work on hidden startup");
+                    var due = l.Due;
+                    w.OpenWindow();
+                    await Until(() => w.IsLoaded && w.Poster.Source != null && w.Backdrop.Source != null, "First preview and Glass");
+                    Check(w.IsVisible && IsWindowVisible(handle.Handle) && w.Shell.ActualWidth > 0 && l.Due == due,
+                        "Opening must render without resetting playback");
+                    w.Hide(); w.OpenWindow();
+                    Check(w.IsVisible && IsWindowVisible(handle.Handle) && l.Due == due, "Reopen from tray");
+
+                    // Simulate a missing shell, then restore to our own off-screen
+                    // HWND. Never parent a test surface to the user's desktop.
+                    w.isolatedHost = -1;
+                    l.Span = true; l.Animate = false;
+                    await w.RestoreSessions();
+                    Check(w.waitingForDesktop && w.stillCover == null, "Defer until desktop exists");
+                    w.isolatedHost = handle.Handle;
+                    Check(w.isolatedHost != 0, "Missing isolated test host");
+                    w.CheckExplorer();
+                    await Until(() => w.stillCover != null && !l.Busy, "Resume deferred layer");
+                    var prior = w.stillCover;
+                    Check(!w.waitingForDesktop && NativeParent((nint)prior!.Tag) == handle.Handle, "Isolated layer");
+                    w.CheckExplorer();
+                    Check(!l.Busy && w.stillCover == prior, "No duplicate restore");
+                    Check(!await w.Change("", Path.Combine(Library.Root, "missing.png"), false) &&
+                        w.stillCover == prior && l.Current == l.Files[0], "Missing media must preserve wallpaper");
+                    File.WriteAllText(report, "PASS hidden tray startup, first open, Glass, reopen, timer, delayed desktop and missing media");
+                }
+                catch (Exception e) { File.WriteAllText(report, e.ToString()); Environment.ExitCode = 1; }
+                finally { w.Quit(); }
+            }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            w.RunWindow(app, true);
+        }
+        catch (Exception e) { File.WriteAllText(report, e.ToString()); Environment.ExitCode = 1; }
+    }
     static void RunChecks()
     {
         testing = true;

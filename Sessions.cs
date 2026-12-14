@@ -92,9 +92,23 @@ public partial class MainWindow
         await Task.Delay(1800); foreach (var win in tags) win.Close();
     }
     [DllImport("user32", EntryPoint = "SetWindowPos")] static extern bool Place(nint h, nint a, int x, int y, int w, int height, int flags);
+    bool waitingForDesktop;
+    bool DesktopReady => isolatedHost != 0 ? IsWindow(isolatedHost) :
+        connected.Count != 0 && FindWindow("Progman", null) != 0;
+
     async Task RestoreSessions()
     {
-        if ((lib.ResumeLive || stillCover != null || NeedsLayer) && lib.Current is string file && lib.Files.Contains(file)) await Change("", file, false);
+        bool shared = (lib.ResumeLive || stillCover != null || NeedsLayer) && lib.Current != null && lib.Files.Contains(lib.Current);
+        // A normal synchronized photo is already managed by Windows. Only
+        // app-owned layers need an Explorer host and connected displays.
+        if ((shared || Sessions().Any(s => s.id != "" && s.r.Current != null)) && !DesktopReady)
+        {
+            if (!waitingForDesktop) Log("Startup", "Waiting for the Explorer desktop");
+            waitingForDesktop = true;
+            return;
+        }
+        waitingForDesktop = false;
+        if (shared && lib.Current is string file) await Change("", file, false);
         foreach (var (id, r) in Sessions().ToList()) if (id != "" && r.Current != null) await Change(id, r.Current, false);
     }
     void SyncDisplay(string id)

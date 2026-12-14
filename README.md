@@ -2,17 +2,19 @@
 
 I wanted a still photo on one monitor and a playlist of live wallpapers on the other. I also wanted to change my mind without setting up both screens again. That's why I built WallSwitch.
 
-**[Download WallSwitch for Windows](https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.1/WallSwitch-Setup-x64.msi)** · [All downloads](https://github.com/Prism99-collab/WallSwitch/releases/tag/v1.0.1) · [Report a problem](https://github.com/Prism99-collab/WallSwitch/issues)
+**[Download WallSwitch for Windows](https://github.com/Prism99-collab/WallSwitch/releases/latest/download/WallSwitch-Setup-x64.msi)** · [All downloads](https://github.com/Prism99-collab/WallSwitch/releases/latest) · [Website](https://wallswitchapp.github.io/) · [Report a problem](https://github.com/Prism99-collab/WallSwitch/issues)
 
 ![WallSwitch showing Ember Ridge, the wallpaper collection and the shuffle countdown](docs/images/library.png)
 
 ## Try it in a minute
 
-1. Download the installer and open it. Most Intel and AMD PCs use **x64**. For a Windows on Arm PC, choose [ARM64](https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.1/WallSwitch-Setup-arm64.msi). There's also a [32-bit build](https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.1/WallSwitch-Setup-x86.msi).
+1. Download the installer and open it. Most Intel and AMD PCs use **x64**. For a Windows on Arm PC, choose [ARM64](https://github.com/Prism99-collab/WallSwitch/releases/latest/download/WallSwitch-Setup-arm64.msi). There's also a [32-bit build](https://github.com/Prism99-collab/WallSwitch/releases/latest/download/WallSwitch-Setup-x86.msi). Select **Create a desktop shortcut** if you'd like one.
 2. Open **WallSwitch** from Start. Pick one of the four included landscapes, or drop in your own photos and videos.
 3. Choose a display at the top and click **Set**. You can also drag a card straight onto a display button.
 
-Windows 10 build 19041 or later and Windows 11 are supported targets. The installer includes the .NET runtime and installs for your Windows account. This release is unsigned, so Windows may show an unknown-publisher warning. Download from this repository and check the [SHA-256 hashes](https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.1/SHA256SUMS.txt) if you're unsure.
+**Already using WallSwitch?** Exit it from the system tray and run the latest installer. Your library and display settings stay in place. If you use **Start with Windows**, WallSwitch starts quietly in the tray. Open it from Start or double-click its tray icon to see the library.
+
+Windows 10 build 19041 or later and Windows 11 are supported targets. The installer includes the .NET runtime and installs for your Windows account. This release is unsigned, so Windows may show an unknown-publisher warning. Download from this repository and check the [SHA-256 hashes](https://github.com/Prism99-collab/WallSwitch/releases/latest/download/SHA256SUMS.txt) if you're unsure.
 
 **Prefer a ZIP?** Extract the whole folder and open WallSwitch.exe. Leave the Assets folder in place. For a quick video test, drop the included Northern Drift.mp4 into the library.
 

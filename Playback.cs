@@ -64,7 +64,7 @@ public partial class MainWindow
     {
         if (!testing) { EvaluateRules(); WidgetTick(); CheckExplorer(); }
         var now = DateTime.UtcNow;
-        bool hold = lib.Battery && BatteryPower || lib.PauseFull && Fullscreen(GetForegroundWindow());
+        bool hold = waitingForDesktop || lib.Battery && BatteryPower || lib.PauseFull && Fullscreen(GetForegroundWindow());
         var input = new InputInfo { Size = 8 };
         if (lib.Idle > 0 && GetLastInputInfo(ref input) && unchecked((uint)Environment.TickCount - input.Tick) < lib.Idle * 60000) hold = true;
         foreach (var (id, r) in Sessions().ToArray())

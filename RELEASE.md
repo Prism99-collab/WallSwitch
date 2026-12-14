@@ -4,14 +4,22 @@
 
 Use Windows with the .NET 10 SDK, Windows SDK packaging tools, FFmpeg and FFprobe. Stay in a signed-in interactive desktop session for UI tests.
 
-1. Run `dotnet build -o bin/check` followed by `./Verify.ps1`.
+1. Run `dotnet build -o bin/check` followed by `./Verify.ps1`. The startup check verifies that the native window stays hidden until requested, then checks Glass, the rotation timer and delayed desktop recovery using an off-screen host.
 2. On a machine with two displays run `./Verify.ps1 -TwoDisplays`. This briefly places test content behind the desktop icons. The persistent Windows wallpaper, library and preferences are isolated from these tests.
-3. Run `./build.ps1` then `./Installer.ps1` to create portable ZIPs, per-user MSI installers and SHA256SUMS.txt. The MSI build uses WiX 5.0.2 installed under bin. For an upgrade test, build a local fixture with `./Installer.ps1 -Architectures x64 -TestVersion 0.9.9`, then run `./TestInstaller.ps1` on a test account with no existing MSI install. For the actual 1.0.0 upgrade test, keep the previous installer and run `./TestInstaller.ps1 -PreviousMsi bin/WallSwitch-1.0.0-x64.msi -PreviousVersion 1.0.0`. The script installs, upgrades, tests and removes the app.
+3. Save the preceding release's x64 MSI before running `./build.ps1` and `./Installer.ps1`. These produce portable ZIPs, per-user MSI installers and SHA256SUMS.txt using WiX 5.0.2 installed under bin. On a test account without an existing MSI installation or WallSwitch shortcuts, run `./TestInstaller.ps1 -PreviousMsi bin/release-archive/v1.0.1/WallSwitch-Setup-x64.msi -PreviousVersion 1.0.1` with the appropriate path and version. The script installs, upgrades, tests and removes the app.
 4. Run `./Verify.ps1 -Executable bin/staged/win-x64/WallSwitch.exe -TwoDisplays`. Inspect Tools/stress.txt for dispatch intervals, process working set and handles. A completed stress run alone does not certify smooth playback.
 5. Run the same verification on native ARM64 and x86 hardware. Check real monitor hot-plugging, a sleeping display, high-DPI changes, standby, Explorer restart, full-screen games, desktop icon interaction and battery transitions.
 6. Verify an in-place upgrade using a backup. Confirm matching files, favorite states, playlists, profile rules, colors and monitor assignments. Keep the preceding release and JSON backup available until rollback is verified.
 
+## Desktop shortcut
+
+The per-user installer always creates the Start menu entry. **Create a desktop shortcut** starts unchecked. For silent installs, pass `CREATE_DESKTOP_SHORTCUT=1` to opt in. Uninstall removes the shortcuts created by the installer.
+
+To test without replacing existing release packages, run `./Installer.ps1 -OutputDirectory bin/shortcut-preview` with staged builds. Use `-ReleaseMsi bin/shortcut-preview/WallSwitch-Setup-x64.msi` with the upgrade test above. The test checks the default upgrade, an opted-in install, both uninstall paths and library preservation. Also run the interactive installer with each choice and verify the license gate and the separate **Open WallSwitch** option on the finish screen.
+
 ## Distribution
+
+Upload all three MSI files, all three ZIP files and SHA256SUMS.txt to a draft release. Check the uploaded digests against the local files before publishing. Keep the asset names stable for the website and README. Confirm that the website shows the new version and the download links resolve to the right tag.
 
 The V1 release distributes MSI and ZIP packages. The MSIX and App Installer workflow below is optional.
 

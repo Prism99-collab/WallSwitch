@@ -26,11 +26,13 @@ public partial class MainWindow : Window
         if (args.FirstOrDefault() == "--clips") { CheckClips(args.Skip(1).ToArray()); return; }
         if (args.Contains("--display-check")) { CheckDisplays(); return; }
         if (args.Contains("--stress")) { Stress(); return; }
+        if (args.Contains("--startup-check")) { CheckStartup(); return; }
         if (args.Contains("--test")) { RunChecks(); return; }
         if (args.Length == 2 && args[0] == "--restart" && int.TryParse(args[1], out var parent)) try { using var previous = Process.GetProcessById(parent); previous.WaitForExit(6000); } catch (ArgumentException) { }
+        bool trayStart = args.Contains("--tray");
         using var mutex = new Mutex(true, @"Local\WallSwitch.Main", out bool first);
         using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\WallSwitch.Show");
-        if (!first) { signal.Set(); return; }
+        if (!first) { if (!trayStart) signal.Set(); return; }
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         try
         {
@@ -39,10 +41,10 @@ public partial class MainWindow : Window
             bool recovery = File.Exists(marker);
             File.WriteAllText(marker, DateTime.UtcNow.ToString("O"));
             var window = new MainWindow();
-            if (recovery && !args.Contains("--tray")) window.Loaded += (_, _) => window.Say("Recovered your last saved settings. Use Diagnostics to review playback.");
+            if (recovery && !trayStart) window.Loaded += (_, _) => window.Say("Recovered your last saved settings. Use Diagnostics to review playback.");
             window.Closed += (_, _) => { try { File.Delete(marker); } catch (IOException) { } };
             var wait = ThreadPool.RegisterWaitForSingleObject(signal, (_, _) => window.Dispatcher.InvokeAsync(window.OpenWindow), null, -1, false);
-            app.Run(window);
+            window.RunWindow(app, trayStart);
             wait.Unregister(null);
         }
         catch (Exception e) { MessageBox.Show(e.Message, "WallSwitch"); }
@@ -97,18 +99,41 @@ public partial class MainWindow : Window
         Movie.MediaEnded += (_, _) => { Movie.Position = TimeSpan.Zero; Movie.Play(); };
         Movie.MediaOpened += async (_, _) => { var current = version; var uri = Movie.Source; if (uri == null) return; for (int i = 0; i < 60 && Movie.Position.TotalMilliseconds < 32 && current == version; i++) await Task.Delay(20); if (current != version || Movie.Source != uri) return; Meta.Text = $"{Movie.NaturalVideoWidth} × {Movie.NaturalVideoHeight}   •   Video preview"; PreviewReady(version); };
         Movie.MediaFailed += (_, _) => { ClearHold(); Say("Preview failed. Try an H.264 MP4 video."); };
-        Loaded += async (_, _) =>
+        Loaded += (_, _) =>
         {
-            Refresh(); ResetTimer();
-            if (!testing && Environment.GetCommandLineArgs().Contains("--tray")) { Hide(); ReleasePreview(); UpdateGlass(); }
+            Refresh();
             Say("Drop files or folders here   •   Right-click a card to reorder or remove");
-            timer.Tick += (_, _) => Tick();
-            timer.Start();
-            if (!testing) Microsoft.Win32.SystemEvents.DisplaySettingsChanged += ChangedDisplays;
-            await RestoreSessions(); UpdateGlass(); StartRelease();
+            StartPlayback();
         };
     }
-    void OpenWindow() { Show(); WindowState = WindowState.Normal; Activate(); SyncPreview(); UpdateGlass(); }
+    void RunWindow(Application app, bool trayStart)
+    {
+        if (!trayStart) { app.Run(this); return; }
+
+        // Run(Window) requests a native show. Loaded can fire before it completes,
+        // leaving a visible HWND behind even if WPF has already processed Hide().
+        app.MainWindow = this;
+        app.Startup += (_, _) =>
+        {
+            // Create the shortcut/message target without showing or activating it.
+            new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
+            StartPlayback();
+        };
+        app.Run();
+    }
+    async void StartPlayback()
+    {
+        if (exiting || timer.IsEnabled) return;
+        ResetTimer();
+        timer.Tick += (_, _) => Tick();
+        timer.Start();
+        if (!testing) Microsoft.Win32.SystemEvents.DisplaySettingsChanged += ChangedDisplays;
+        Log("Startup", $"{(IsVisible ? "Window" : "Tray")} · {connected.Count} displays · {Sessions().Count(x => x.r.Independent)} independent · resume live {lib.ResumeLive}");
+        await RestoreSessions();
+        if (exiting) return;
+        UpdateGlass(); StartRelease();
+    }
+    void OpenWindow() { Show(); WindowState = WindowState.Normal; if (!testing) Activate(); SyncPreview(); UpdateGlass(); }
     void Quit() { exiting = true; Close(); }
     void CloseWindow(object s, RoutedEventArgs e) => Close();
     void Minimize(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;

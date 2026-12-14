@@ -187,7 +187,7 @@ public partial class MainWindow
     {
         widgets.Items = lib.Widgets;
         peakTimer.IsEnabled = widgets.Items.Any(x => x.Kind == 8) && lib.Animate && SystemParameters.ClientAreaAnimation;
-        if (lib.Widgets.Count > 0 && live == null && stillCover == null && lib.Current != null && !lib.Busy) await Change("", lib.Current, false);
+        if (!waitingForDesktop && lib.Widgets.Count > 0 && live == null && stillCover == null && lib.Current != null && !lib.Busy) await Change("", lib.Current, false);
         RedrawWidgets(); Save();
     }
     void WidgetsPage()
