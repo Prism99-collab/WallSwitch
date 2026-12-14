@@ -90,7 +90,7 @@ public partial class MainWindow
         {
             var r = Effective(targetId); pick.Content = NameOf(targetId); SmallImage(image, r.Current);
             title.Text = Path.GetFileNameWithoutExtension(r.Current) ?? "Windows desktop";
-            play.Content = Active.Running ? "Pause" : "Play"; heart.Content = lib.Hearts.Contains(r.Current ?? "") ? "Unstar" : "Favorite";
+            play.Content = r.Running ? "Pause" : "Play"; heart.Content = lib.Hearts.Contains(r.Current ?? "") ? "Unstar" : "Favorite";
             details.Text = r.Running ? "Next in " + TimeSpan.FromSeconds(Math.Max(0, (int)(r.Due - DateTime.UtcNow).TotalSeconds)).ToString("c") : "Fixed wallpaper";
         }
         tick.Tick += (_, _) => RefreshQuick(); RefreshQuick(); tick.Start();
@@ -183,6 +183,7 @@ public partial class MainWindow
             data.Scenes.Values.Any(s => !s.Screens.ContainsKey(""))) throw new IOException("Invalid library or settings.");
         foreach (var r in data.Displays.Values.Append(data).Concat(data.Scenes.Values.SelectMany(x => x.Screens.Values)))
         {
+            if (r.Queued != null && !data.Files.Contains(r.Queued)) throw new IOException("Queued wallpaper missing from library.");
             if (r.Fit is < 0 or > 2 || r.VideoFit is < 0 or > 2 || r.Minutes is < 1 or > 1440 || r.Current != null && !Supported(r.Current)) throw new IOException("Invalid display settings.");
             Parse(r.FadeColor);
         }

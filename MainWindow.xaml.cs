@@ -120,13 +120,16 @@ public partial class MainWindow : Window
     List<string> VisibleFiles() => BrowseSource().Where(f => filter switch { 1 => lib.Hearts.Contains(f), 2 => !Video(f), 3 => Video(f), 4 => !Path.IsPathRooted(f), 5 => Path.IsPathRooted(f), _ => true }).Where(f => Path.GetFileNameWithoutExtension(f).Contains(Query.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
     void Round(object sender, SizeChangedEventArgs e)
     {
-        var g = (Grid)sender; double r = g.Name == "Hero" ? 16 : 12;
+        var g = (Grid)sender; double r = g.Name == "Hero" ? 16 : g.Name == "UpcomingFrame" ? 5 : 12;
         g.Clip = new RectangleGeometry(new Rect(e.NewSize), r, r);
     }
     void Controls()
     {
         var r = Active;
-        Auto.IsChecked = r.Running; UpdateTransport();
+        Auto.IsChecked = r.Running;
+        Auto.IsEnabled = (r != lib || HasSharedDisplay) && !r.Busy;
+        Auto.ToolTip = r == lib ? "Start or pause rotation on synced displays" : "Start or pause independent rotation on " + NameOf(targetId);
+        UpdateTransport();
         Interval.Text = (Active.Minutes % 60 == 0 ? Active.Minutes / 60 + " hr" : Active.Minutes + " min");
         UpdateTools();
         Filter.Content = (filter < 4 ? filters[filter] : "Filter") + "   ˅";
@@ -216,7 +219,7 @@ public partial class MainWindow : Window
             if (y < Scroll.VerticalOffset || y + rowSize > Scroll.VerticalOffset + Scroll.ViewportHeight) Scroll.ScrollToVerticalOffset(y);
         }
         CapturePreview(); ReleasePreview(); Poster.Source = null;
-        TitleText.Text = Meta.Text = "";
+        TitleText.Text = Meta.Text = ""; TitleText.ToolTip = null;
         Empty.Visibility = selected == null ? Visibility.Visible : Visibility.Hidden;
         Empty.Text = filter == 0 ? "Drop photos or videos here" : "No matching wallpapers";
         if (selected is not string f) { ClearHold(); return; }
@@ -250,6 +253,7 @@ public partial class MainWindow : Window
     void Move(string f, int offset)
     {
         int i = lib.Files.IndexOf(f);
+        if (i < 0) return;
         lib.Files.RemoveAt(i); lib.Files.Insert(Math.Clamp(i + offset, 0, lib.Files.Count), f);
         lib.Selected = f; Refresh(); Save();
     }
@@ -258,6 +262,13 @@ public partial class MainWindow : Window
         var menu = DarkMenu();
         void Item(string title, Action action) => menu.Items.Add(new MenuItemAction(title, action));
         foreach (var screen in Forms.Screen.AllScreens.OrderBy(s => s.Bounds.Left)) Item("Set on display " + MonitorNumber(screen) + (screen.Primary ? "  ·  Primary" : ""), async () => await Assign(screen.DeviceName, file));
+        var session = Effective(targetId);
+        if (lib.Files.Contains(file) && session.Current != file && (session != lib || HasSharedDisplay))
+        {
+            var scope = session == lib ? "Synced displays" : NameOf(targetId);
+            Item((session.Queued == file ? "Clear next" : "Play next") + "  ·  " + scope,
+                () => SetNext(session, session.Queued == file ? null : file));
+        }
         Item("Wallpaper Studio", () => Studio(file));
         Item("Add to collection", () => Collections(file));
         Item(marked.Contains(file) ? "Deselect" : "Select for playlist", () => Mark(file));
@@ -270,7 +281,10 @@ public partial class MainWindow : Window
         Item("Move to end", () => Move(file, lib.Files.Count));
         Item("Remove from library", () =>
         {
-            if (busy || importing) return;
+            if (busy || importing || syncing || restoring || Sessions().Any(x => x.r.Busy))
+            {
+                Say("Finish the current change before removing a wallpaper."); return;
+            }
             undo = null;
             foreach (var pair in lib.Displays.ToArray())
             {
@@ -278,13 +292,18 @@ public partial class MainWindow : Window
                 {
                     SyncDisplay(pair.Key); pair.Value.Independent = false; pair.Value.Running = false; pair.Value.Current = null;
                 }
-                lib.Displays[pair.Key].Playlist?.Remove(file);
             }
-            lib.Playlist?.Remove(file);
             if (file == lib.Current) { lib.Change?.Cancel(); EndLive(); lib.Current = null; }
             marked.Remove(file);
             Recycle(file); lib.Files.Remove(file); lib.Hearts.Remove(file); thumbs.Remove(file);
-            if (lib.Files.Count == 0) lib.Running = false;
+            foreach (var state in SavedRotations())
+            {
+                state.Forget(file);
+                if (state.Current == file) { state.Current = null; state.Independent = false; }
+                if (state.Candidates(lib).Count < 2) state.Running = false;
+            }
+            foreach (var album in lib.Albums.Values) album.Remove(file);
+            lib.Recent.Remove(file);
             Refresh(); UpdateGlass(); Save(); Say("Removed from library. Original file kept.");
         });
         return menu;

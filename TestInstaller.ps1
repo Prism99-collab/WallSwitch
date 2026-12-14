@@ -1,4 +1,5 @@
 # This check temporarily installs, upgrades and removes WallSwitch in the current account.
+param([string]$PreviousMsi='bin/UpgradeFixture-x64.msi',[string]$PreviousVersion='0.9.9')
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $target=Join-Path $env:LOCALAPPDATA 'Programs\WallSwitch'
@@ -10,7 +11,7 @@ function Get-InstalledWallSwitch {
 }
 if((Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $link) -or (Get-InstalledWallSwitch)){throw 'Use a test account without a prior MSI installation or shortcut.'}
 $staged=(Resolve-Path 'bin/staged/win-x64/WallSwitch.exe').Path
-$fixture=(Resolve-Path 'bin/UpgradeFixture-x64.msi').Path
+$fixture=(Resolve-Path -LiteralPath $PreviousMsi).Path
 $release=(Resolve-Path 'release/WallSwitch-Setup-x64.msi').Path
 $version=([version](Get-Item $staged).VersionInfo.FileVersion).ToString(3)
 function Invoke-WallSwitchSetup($action,$package,$step){
@@ -21,7 +22,7 @@ function Invoke-WallSwitchSetup($action,$package,$step){
 }
 $prior=if(Test-Path -LiteralPath $config){(Get-FileHash -LiteralPath $config).Hash}
 Invoke-WallSwitchSetup '/i' $fixture 'install-fixture'
-if((Get-InstalledWallSwitch).DisplayVersion -ne '0.9.9'){throw 'Fixture registration missing'}
+if((Get-InstalledWallSwitch).DisplayVersion -ne $PreviousVersion){throw 'Fixture registration missing'}
 Invoke-WallSwitchSetup '/i' $release 'upgrade'
 $installed=@(Get-InstalledWallSwitch)
 if($installed.Count -ne 1 -or $installed[0].DisplayVersion -ne $version){throw 'Invalid upgrade registration'}

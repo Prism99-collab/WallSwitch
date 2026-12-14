@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 namespace WallSwitch;
 
@@ -43,6 +44,7 @@ public partial class MainWindow
                         l.Glass = true; l.Style = 1; l.Randomize = true; l.Running = true;
                         l.Selected = l.Current = "Ember Ridge.jpg";
                         l.Minutes = 5; l.Reset(); l.Due = DateTime.UtcNow.AddSeconds(184);
+                        l.QueueNext("Jade Valley.jpg");
                         l.Remaining = new() { "Blue Hour.jpg", "Jade Valley.jpg", "Orchid Haze.jpg" };
                         l.Buttons = "#FFB895"; l.Highlights = "#FFC197"; l.Hearts.Add(l.Current);
                         w.Palette(); w.Refresh(); w.Say("All displays   ·   Ember Ridge");
@@ -132,7 +134,18 @@ public partial class MainWindow
                     l.Animate = false; w.SelectTarget(System.Linq.Enumerable.First(w.connected.Keys)); w.Mode(w.Shuffle, new()); Check(w.ModeX.X == 125, "reduced motion"); w.SelectTarget("");
                     l.OnlyStars = false; l.Animate = true;
                     l.Running = true; l.Current = f; l.Selected = f; l.Minutes = 1; w.ResetTimer(); w.Refresh(); await Task.Delay(650); Snapshot("active"); l.Running = false;
-                    foreach (double scale in new[] { 1, 1.25, 1.5, 1.75, 2 })
+                    var ordered = new Rotation { Current = l.Files[1], Playlist = l.Files.Take(3).ToList() };
+                    ordered.QueueNext(v);
+                    Check(ordered.Upcoming(ordered.Candidates(l)) == v, "one-off choice");
+                    ordered.CommitWallpaper(v, l);
+                    Check(ordered.Queued == null && ordered.Upcoming(ordered.Candidates(l)) == l.Files[2], "resume ordered list");
+                    ordered.QueueNext(f); ordered.History.Push(v); ordered.History.Push(f); ordered.History.Push(v);
+                    ordered.Remaining.Add(f); ordered.Forget(f);
+                    Check(ordered.Queued == null && !ordered.Remaining.Contains(f) && ordered.History.SequenceEqual(new[] { v, v }), "forget removed wallpaper");
+                    w.SetNext(l, v);
+                    Check(Library.Load().Queued == v && w.DismissNext.IsVisible && (string)w.NextImage.Tag == v, "queued item saved");
+                    w.Stop.Visibility = Visibility.Visible;
+                    foreach (double scale in new[] { 1, 1.25, 1.5, 1.75, 2, 3 })
                     {
                         w.Width = Math.Min(1240, 1920 / scale); w.Height = Math.Min(854, 1032 / scale);
                         await Task.Delay(160); w.UpdateLayout();
@@ -140,13 +153,32 @@ public partial class MainWindow
                         target.Render(w);
                         var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(target));
                         using (var stream = File.Create($"Tools/layout-{scale * 100:0}.png")) png.Save(stream);
-                        foreach (FrameworkElement el in new FrameworkElement[] { w.Apply, w.Lock, w.PlayPause, w.Scroll, w.Filter, w.EditList, w.Auto, w.Heart, w.Nav })
+                        foreach (FrameworkElement el in new FrameworkElement[] { w.Apply, w.Lock, w.PlayPause, w.Scroll, w.Filter, w.EditList, w.Auto, w.Heart, w.Nav, w.Stop, w.AddFolderButton, w.DismissNext, w.NextButton, w.TransportPanel })
                         {
                             var rect = el.TransformToAncestor(w).TransformBounds(new Rect(el.RenderSize));
                             Check(rect.Left >= -1 && rect.Top >= -1 && rect.Right <= w.ActualWidth + 1 && rect.Bottom <= w.ActualHeight + 1 && rect.Height > 0, $"{el.Name} at {scale} {rect}");
                         }
+                        Check(w.AddFolderButton.TranslatePoint(new Point(0, w.AddFolderButton.ActualHeight), w.TransportPanel).Y <= 1, "sidebar overlap " + scale);
+                        Check(w.Filter.TranslatePoint(new Point(w.Filter.ActualWidth, 0), w.StudioButton).X <= 1, "collection overlap " + scale);
+                        Check(w.NextTitle.TranslatePoint(new Point(w.NextTitle.ActualWidth, 0), w.DismissNext).X <= 1, "queued label overlap " + scale);
                         Check(w.Apply.TranslatePoint(new Point(0, w.Apply.ActualHeight), w.Lock).Y <= 0, "overlapping apply at " + scale);
                     }
+                    Check(w.NextTitle.Text == "sample" && w.NextTitle.ActualWidth > 65, "queued filename space");
+                    w.ClearNext(w, new());
+                    Check(!w.DismissNext.IsVisible && Library.Load().Queued == null, "clear queued wallpaper");
+                    for (int tab = 0; tab < 6; tab++)
+                    {
+                        w.Preferences(tab); w.UpdateLayout();
+                        Check(w.Tabs.Children.Cast<FrameworkElement>().All(c => c.TranslatePoint(new Point(c.ActualWidth, 0), w.Tabs).X <= w.Tabs.ActualWidth + 1), "settings tabs " + tab);
+                        foreach (var row in w.Rows.Children.OfType<Border>().Where(b => b.Child is DockPanel))
+                        {
+                            var dock = (DockPanel)row.Child;
+                            var control = (FrameworkElement)dock.Children[0];
+                            var copy = (FrameworkElement)dock.Children[dock.Children.Count - 1];
+                            Check(copy.ActualWidth >= 100 && control.TranslatePoint(new Point(control.ActualWidth, 0), dock).X <= dock.ActualWidth + 1, "settings row clipped " + tab + " " + copy.ActualWidth);
+                        }
+                    }
+                    w.Back(w, new());
                     w.Width = 1240; w.Height = 854; await Task.Delay(200);
                     var duplicate = Path.Combine(Library.Root, "copy.jpg");
                     var filename = Path.Combine(Library.Root, f.ToUpperInvariant());
@@ -168,10 +200,11 @@ public partial class MainWindow
                     };
                     close.Start(); await w.ImportFiles(new[] { duplicate }); close.Stop();
                     Check(shown && !l.Files.Contains(duplicate), "duplicate cancellation " + w.Status.Text);
-                    l.Playlist = new() { v, f }; l.Remaining = new() { v }; l.History.Push(f);
+                    l.Playlist = new() { v, f }; l.Remaining = new() { v }; l.History.Push(f); l.QueueNext(f);
                     var r = l.Displays.Values.First(); r.Current = f; r.Remaining = new() { f }; r.Playlist = new() { f, v }; r.Independent = true;
                     await w.ImportFiles(new[] { duplicate }, rule: Decision.Replace);
-                    Check(l.Files.Count == 5 && l.Hearts.Contains(duplicate) && l.History.Peek() == duplicate && r.Remaining.Contains(duplicate) && l.Remaining.Contains(v) && r.Playlist[0] == duplicate && r.Current == duplicate && l.Playlist[1] == duplicate && l.Current == duplicate && File.Exists(duplicate) && File.Exists(Library.Resolve(f)), "replace references");
+                    Check(l.Queued == duplicate && l.Files.Count == 5 && l.Hearts.Contains(duplicate) && l.History.Peek() == duplicate && r.Remaining.Contains(duplicate) && l.Remaining.Contains(v) && r.Playlist[0] == duplicate && r.Current == duplicate && l.Playlist[1] == duplicate && l.Current == duplicate && File.Exists(duplicate) && File.Exists(Library.Resolve(f)), "replace references");
+                    l.QueueNext(null);
                     w.Diagnostics(); w.Back(w, new());
                     Check(Obscured(new(0, 0, 100, 100), new() { new(0, 0, 50, 100), new(50, 0, 50, 100) }) && !Obscured(new(0, 0, 100, 100), new() { new(0, 0, 99, 100) }), "covered windows");
                     w.Workspace(w, new()); await Task.Delay(300); Snapshot("workspace");
@@ -211,7 +244,7 @@ public partial class MainWindow
                     Check(Library.Load().Files.Count > 0 && File.Exists(config + ".damaged"), "recovery");
                     File.WriteAllText("Tools/rc-checks.txt", "PASS schedule, app override, widgets, languages, metadata, Studio photo/video, transitions, backup recovery");
 
-                    File.WriteAllText("Tools/test.txt", "PASS UI, video, rotation, simulated 100–200% layouts, dialog cancellation, duplicate path/name/hash, replacement and diagnostics");
+                    File.WriteAllText("Tools/test.txt", "PASS UI, video, rotation, queued playback, minimum window and simulated 100–200% layouts, six settings tabs, dialog cancellation, duplicate path/name/hash, replacement and diagnostics");
                 }
                 catch (Exception e) { File.WriteAllText("Tools/test.txt", e.ToString()); }
                 finally { w.Quit(); }

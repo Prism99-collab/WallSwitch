@@ -2,23 +2,25 @@
 
 I wanted a still photo on one monitor and a playlist of live wallpapers on the other. I also wanted to change my mind without setting up both screens again. That's why I built WallSwitch.
 
-**[Download WallSwitch for Windows](https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.0/WallSwitch-Setup-x64.msi)** · [All downloads](https://github.com/Prism99-collab/WallSwitch/releases/tag/v1.0.0) · [Report a problem](https://github.com/Prism99-collab/WallSwitch/issues)
+**[Download WallSwitch for Windows](https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.1/WallSwitch-Setup-x64.msi)** · [All downloads](https://github.com/Prism99-collab/WallSwitch/releases/tag/v1.0.1) · [Report a problem](https://github.com/Prism99-collab/WallSwitch/issues)
 
 ![WallSwitch showing Ember Ridge, the wallpaper collection and the shuffle countdown](docs/images/library.png)
 
 ## Try it in a minute
 
-1. Download the installer and open it. Most Intel and AMD PCs use **x64**. For a Windows on Arm PC, choose [ARM64](https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.0/WallSwitch-Setup-arm64.msi). There's also a [32-bit build](https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.0/WallSwitch-Setup-x86.msi).
+1. Download the installer and open it. Most Intel and AMD PCs use **x64**. For a Windows on Arm PC, choose [ARM64](https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.1/WallSwitch-Setup-arm64.msi). There's also a [32-bit build](https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.1/WallSwitch-Setup-x86.msi).
 2. Open **WallSwitch** from Start. Pick one of the four included landscapes, or drop in your own photos and videos.
 3. Choose a display at the top and click **Set**. You can also drag a card straight onto a display button.
 
-Windows 10 build 19041 or later and Windows 11 are supported targets. The installer includes the .NET runtime and installs for your Windows account. This first release is unsigned, so Windows may show an unknown-publisher warning. Download from this repository and check the [SHA-256 hashes](https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.0/SHA256SUMS.txt) if you're unsure.
+Windows 10 build 19041 or later and Windows 11 are supported targets. The installer includes the .NET runtime and installs for your Windows account. This release is unsigned, so Windows may show an unknown-publisher warning. Download from this repository and check the [SHA-256 hashes](https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.1/SHA256SUMS.txt) if you're unsure.
 
 **Prefer a ZIP?** Extract the whole folder and open WallSwitch.exe. Leave the Assets folder in place. For a quick video test, drop the included Northern Drift.mp4 into the library.
 
 ## Give each screen its own playlist
 
 Ctrl-click a few wallpapers, choose **Use selection** and drag them into order. Shuffle goes through the collection before starting over. Each display can have its own timer, framing and countdown. You can also stretch one panorama across your desk or keep all screens in sync.
+
+Right-click a wallpaper and choose **Play next** to give it the next turn on the selected display. Synced screens share one choice. You can pick something outside the playlist, change your mind with the × beside the thumbnail, or press Next to play it now.
 
 ![Two monitors with different wallpapers and rotation settings](docs/images/displays.png)
 

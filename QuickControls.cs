@@ -79,7 +79,11 @@ public partial class MainWindow
             Movie.Stretch = Stretches[Active.VideoFit]; Movie.Source = new Uri(path); Movie.Play();
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { if (previewFile == file) Say(ex.Message); }
+        catch (Exception ex)
+        {
+            if (token != version || previewFile != file) return;
+            ClearHold(); Meta.Text = "Preview unavailable"; Say(ex.Message);
+        }
     }
 
 

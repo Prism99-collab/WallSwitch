@@ -18,6 +18,7 @@ public partial class MainWindow
         var source = x.Value;
         var copy = source.Copy();
         copy.Independent = source.Independent;
+        copy.Queued = source.Queued; copy.OrderAnchor = source.OrderAnchor;
         copy.Running = source.Running;
         copy.Remaining = source.Remaining.ToList();
         copy.Left = source.Running ? source.Due - DateTime.UtcNow : source.Left;
@@ -48,6 +49,7 @@ public partial class MainWindow
                 current.Playlist = old.Playlist; current.Minutes = old.Minutes;
                 current.Randomize = old.Randomize; current.OnlyStars = old.OnlyStars;
                 current.Transition = old.Transition; current.Duration = old.Duration; current.Fps = old.Fps; current.Sound = old.Sound; current.Curve = old.Curve; current.FadeColor = old.FadeColor; current.Fit = old.Fit; current.VideoFit = old.VideoFit; current.Countdown = old.Countdown;
+                current.Queued = old.Queued; current.OrderAnchor = old.OrderAnchor;
                 current.Remaining = old.Remaining; current.History.Clear();
                 foreach (var f in old.History.Reverse()) current.History.Push(f);
                 current.Reset(); current.Running = old.Running;

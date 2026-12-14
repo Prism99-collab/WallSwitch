@@ -112,6 +112,10 @@ public partial class MainWindow
         dialog.ShowDialog();
         return (answer, all.IsChecked == true);
     }
+    IEnumerable<Rotation> SavedRotations() => lib.Displays.Values.Append(lib)
+        .Concat(lib.Scenes.Values.SelectMany(scene => scene.Screens.Values))
+        .Concat(resumeScene?.Screens.Values.AsEnumerable() ?? Enumerable.Empty<Rotation>())
+        .Concat(undo?.Values.AsEnumerable() ?? Enumerable.Empty<Rotation>());
     void Relink(string old, string file, List<string>? draft = null)
     {
         string Map(string path) => path == old ? file : path;
@@ -128,9 +132,11 @@ public partial class MainWindow
         if (selected == old) lib.Selected = file;
         if (marked.Remove(old)) marked.Add(file);
         foreach (var key in lib.Pins.Keys.ToList()) lib.Pins[key] = Map(lib.Pins[key]);
-        foreach (var r in lib.Displays.Values.Append(lib).Concat(lib.Scenes.Values.SelectMany(scene => scene.Screens.Values)).Concat(undo?.Values.AsEnumerable() ?? Enumerable.Empty<Rotation>()))
+        foreach (var r in SavedRotations())
         {
             if (r.Current == old) r.Current = file;
+            if (r.Queued == old) r.QueueNext(file);
+            if (r.OrderAnchor == old) r.OrderAnchor = file;
             Update(r.Playlist); Update(r.Remaining);
             var history = r.History.Reverse().Select(Map).ToArray(); r.History.Clear();
             foreach (var item in history) r.History.Push(item);

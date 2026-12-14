@@ -73,7 +73,7 @@ public partial class MainWindow
             if (hold || blocked) { r.Due += now - lastTick; continue; }
             if (id == "" && connected.Count > 0 && connected.Keys.All(k => lib.Displays[k].Independent)) { r.Due += now - lastTick; continue; }
             if (now >= r.Due) { _ = Advance(id); continue; }
-            if ((r.Due - now).TotalSeconds <= 4 && r.Peek(r.Candidates(lib)) is string file && file != r.Warm) _ = WarmNext(r, file);
+            if ((r.Due - now).TotalSeconds <= 4 && r.Upcoming(r.Candidates(lib)) is string file && file != r.Warm) _ = WarmNext(r, file);
         }
         blocked = hold; lastTick = now; UpdateClock(); Playback();
         if (DisplayCount.Text != Forms.Screen.AllScreens.Length.ToString()) DisplayCount.Text = Forms.Screen.AllScreens.Length.ToString();

@@ -24,7 +24,7 @@
  <Grid.ColumnDefinitions><ColumnDefinition Width="208"/><ColumnDefinition/></Grid.ColumnDefinitions>
  <Border Background="{DynamicResource Rail}" TextElement.Foreground="White" BorderThickness="0,0,1,0" BorderBrush="#2B2C35" Padding="12,16,12,16">
  <DockPanel>
- <StackPanel DockPanel.Dock="Bottom">
+ <StackPanel x:Name="TransportPanel" DockPanel.Dock="Bottom">
  <Button x:Name="Stop" Content="Stop live wallpaper" Visibility="Collapsed" Click="StopLive" Margin="0,0,0,12"/>
  <Border Background="{DynamicResource Surface}" CornerRadius="12" Padding="12">
  <StackPanel>
@@ -34,19 +34,27 @@
  <Border CornerRadius="7" Height="60" Background="#22232C"><Border.OpacityMask><VisualBrush><VisualBrush.Visual><Border Width="120" Height="74" Background="White" CornerRadius="8"/></VisualBrush.Visual></VisualBrush></Border.OpacityMask><Image x:Name="Playing" Stretch="UniformToFill"/></Border>
  <Grid x:Name="ClockBox" Grid.Column="1" Height="60" Width="60" Margin="8,0,0,0"><Ellipse Stroke="#4C4D5B" StrokeThickness="3"/><Path x:Name="Ring" Stroke="{DynamicResource Accent}" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><TextBlock x:Name="Countdown" FontSize="13" FontFamily="Consolas" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid></Grid>
  <TextBlock x:Name="NowTitle" FontSize="13" FontFamily="{StaticResource Bold}" TextTrimming="CharacterEllipsis"/>
- <Grid x:Name="Upcoming" Margin="0,8,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition/></Grid.ColumnDefinitions><Image x:Name="NextImage" Height="24" Stretch="UniformToFill"/><TextBlock x:Name="NextTitle" FontSize="12" Foreground="{StaticResource Muted}" Margin="7,0,0,0" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Grid>
+ <Grid x:Name="Upcoming" Margin="0,8,0,6" Height="34">
+  <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+  <Grid x:Name="UpcomingFrame" Height="28" SizeChanged="Round"><Image x:Name="NextImage" Stretch="UniformToFill"/></Grid>
+  <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+   <TextBlock x:Name="NextStatus" FontFamily="{StaticResource Bold}" FontSize="10" Foreground="{StaticResource Muted}"/>
+   <TextBlock x:Name="NextTitle" FontSize="12" Foreground="White" TextTrimming="CharacterEllipsis"/>
+  </StackPanel>
+  <Button x:Name="DismissNext" Visibility="Collapsed" Grid.Column="2" Click="ClearNext" Content="&#xE711;" ToolTip="Clear queued wallpaper" Style="{StaticResource Icon}" Width="28" Height="28" MinHeight="28" FontSize="11"/>
+ </Grid>
  <UniformGrid Columns="4">
- <Button Style="{StaticResource Icon}" Click="Previous" Content="&#xE892;" ToolTip="Previous wallpaper"/>
+ <Button Style="{StaticResource Icon}" x:Name="PreviousButton" Click="Previous" Content="&#xE892;" ToolTip="Previous wallpaper"/>
  <Button Style="{StaticResource Icon}" x:Name="PlayPause" Click="Toggle" Foreground="{DynamicResource Accent}"/>
- <Button Style="{StaticResource Icon}" Click="Skip" Content="&#xE893;" ToolTip="Next wallpaper"/>
- <Button Style="{StaticResource Icon}" Click="Reshuffle" Content="&#xE8B1;" ToolTip="Reshuffle upcoming wallpapers"/>
+ <Button Style="{StaticResource Icon}" x:Name="NextButton" Click="Skip" Content="&#xE893;" ToolTip="Next wallpaper"/>
+ <Button Style="{StaticResource Icon}" x:Name="ReshuffleButton" Click="Reshuffle" Content="&#xE8B1;" ToolTip="Reshuffle upcoming wallpapers"/>
  </UniformGrid>
  </StackPanel></Border></StackPanel>
  <StackPanel>
  <TextBlock x:Name="RailLabel" Text="MY LIBRARY" FontSize="11" VerticalAlignment="Center" FontFamily="{StaticResource Bold}" Foreground="{DynamicResource Accent}" Margin="12,1,0,14"/>
  <StackPanel x:Name="Nav"/>
  <Border Height="1" Margin="10,9" Background="#30313B"/>
- <Button Click="Folder" Background="Transparent" HorizontalContentAlignment="Left" Foreground="{StaticResource Muted}" Padding="12,9"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xED25;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="FolderLabel" Text="Add folder" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button>
+ <Button x:Name="AddFolderButton" Click="Folder" Background="Transparent" HorizontalContentAlignment="Left" Foreground="{StaticResource Muted}" Padding="12,9"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xED25;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="FolderLabel" Text="Add folder" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button>
  </StackPanel></DockPanel></Border>
  <DockPanel Grid.Column="1" Margin="24,0">
  <DockPanel DockPanel.Dock="Top" Height="52" Margin="0,8,0,0"><Button x:Name="IdentifyButton" Click="Identify" DockPanel.Dock="Right" Content="Identify" FontSize="12" Padding="12,6"/>
@@ -75,7 +83,7 @@
  </StackPanel></Grid>
  <Border x:Name="PlayerPanel" TextElement.Foreground="White" Grid.Column="2" Background="{DynamicResource Surface}" CornerRadius="16" Padding="18,12" BorderThickness="1" BorderBrush="#2B2D38">
  <Grid><Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition Height="0.72*"/><RowDefinition/><RowDefinition Height=".25*"/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
- <TextBlock x:Name="RotationTitle" Text="Rotation" FontSize="16" VerticalAlignment="Center" FontFamily="{StaticResource Bold}"/>
+ <TextBlock x:Name="RotationTitle" TextTrimming="CharacterEllipsis" Margin="0,0,50,0" Text="Rotation" FontSize="16" VerticalAlignment="Center" FontFamily="{StaticResource Bold}"/>
  <CheckBox x:Name="Auto" Click="Toggle" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="Start or pause rotation"/>
  <Border Grid.Row="1" Background="#121319" CornerRadius="8" Height="42" Padding="3"><Grid><Border x:Name="ModeSlide" Width="125" Height="36" HorizontalAlignment="Left" Background="{DynamicResource Selection}" CornerRadius="7"><Border.RenderTransform><TranslateTransform x:Name="ModeX"/></Border.RenderTransform></Border><UniformGrid Columns="2"><Button Background="Transparent" x:Name="Order" Click="Mode" Padding="3" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8FD;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="OrderLabel" Text="In order" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button><Button Background="Transparent" x:Name="Shuffle" Click="Mode" Padding="3" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B1;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="ShuffleLabel" Text="Shuffle" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button></UniformGrid></Grid></Border>
  <TextBlock x:Name="EveryLabel" Text="Change every" FontSize="14" VerticalAlignment="Center" Grid.Row="2" Foreground="{StaticResource Muted}"/>
@@ -96,8 +104,7 @@
  </Grid></DockPanel></Grid>
  <Grid Grid.Row="1" x:Name="Page" TextElement.Foreground="White" Visibility="Collapsed" Margin="40,20,40,24">
  <Grid.RowDefinitions><RowDefinition Height="55"/><RowDefinition Height="58"/><RowDefinition/></Grid.RowDefinitions>
- <StackPanel Orientation="Horizontal"><Button Style="{StaticResource Icon}" Content="&#xE72B;" ToolTip="Back to library" Foreground="White" Click="Back" /><TextBlock x:Name="PageTitle" VerticalAlignment="Center" Margin="14,0" FontSize="26" FontFamily="{StaticResource Bold}"/></StackPanel>
- <TextBlock x:Name="ImportStatus" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="12" MaxWidth="480" TextTrimming="CharacterEllipsis"/>
+ <DockPanel><TextBlock DockPanel.Dock="Right" x:Name="ImportStatus" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="12" MaxWidth="420" TextTrimming="CharacterEllipsis"/><Button Style="{StaticResource Icon}" Content="&#xE72B;" ToolTip="Back to library" Foreground="White" Click="Back" /><TextBlock x:Name="PageTitle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="14,0" FontSize="26" FontFamily="{StaticResource Bold}"/></DockPanel>
  <StackPanel x:Name="Tabs" Orientation="Horizontal" Grid.Row="1"/>
  <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition x:Name="ProofWidth" Width="0"/><ColumnDefinition/></Grid.ColumnDefinitions>
  <StackPanel x:Name="ProofPanel" Margin="0,8,20,0" ClipToBounds="True"/>

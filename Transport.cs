@@ -24,17 +24,18 @@ public partial class MainWindow
     }
     void DrawClock()
     {
-        var r = Active;
+        var r = Effective(targetId);
         var fraction = Math.Clamp((r.Due - DateTime.UtcNow).TotalMilliseconds / (r.Minutes * 60000d), .00001, .99999);
         arc.IsLargeArc = fraction > .5; double theta = fraction * 2 * Math.PI;
         arc.Point = new Point(30 + 28.5 * Math.Sin(theta), 30 - 28.5 * Math.Cos(theta));
     }
     void UpdateClock()
     {
-        var r = Active;
-        bool show = r.Countdown && r.Running;
+        var r = Effective(targetId);
+        bool idleGroup = r == lib && !HasSharedDisplay;
+        bool show = !idleGroup && r.Countdown && r.Running;
         ClockBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        Now.Text = blocked && r.Running ? "On hold" : r.Running ? r.Randomize ? "Shuffle" : "In order" : targetId != "" && !r.Independent ? "Synced" : "Now playing";
+        Now.Text = idleGroup ? "Independent" : blocked && r.Running ? "On hold" : r.Running ? r.Randomize ? "Shuffle" : "In order" : targetId != "" && !r.Independent ? "Synced" : "Now playing";
         var left = r.Due - DateTime.UtcNow;
         int seconds = Math.Max(0, (int)Math.Ceiling(left.TotalSeconds));
         string text = seconds >= 3600 ? $"{seconds / 3600}:{seconds / 60 % 60:00}:{seconds % 60:00}" : $"{seconds / 60:00}:{seconds % 60:00}";
@@ -47,7 +48,7 @@ public partial class MainWindow
     }
     async void SmallImage(Image image, string? file)
     {
-        if ((string?)image.Tag == file) return;
+        if ((string?)image.Tag == file && (file != null || image.Source == null)) return;
         image.Tag = file;
         if (file == null) { image.Source = null; return; }
         try
@@ -57,16 +58,39 @@ public partial class MainWindow
         }
         catch { if ((string?)image.Tag == file) image.Source = null; }
     }
+    bool HasSharedDisplay => connected.Keys.Any(id => !lib.Displays[id].Independent);
+    void SetNext(Rotation r, string? file)
+    {
+        if (r != Effective(targetId) || r.Busy || syncing || restoring) { Say("Wait for the wallpaper to finish changing."); return; }
+        if (file != null && (!lib.Files.Contains(file) || file == r.Current)) return;
+        r.QueueNext(file);
+        Controls(); Save(); Reveal(Upcoming);
+        Say(file == null ? "Cleared the next wallpaper." :
+            (r.Running ? "Playing next" : "Press Next to play") + "   ·   " + Path.GetFileNameWithoutExtension(file));
+    }
+    void ClearNext(object sender, RoutedEventArgs e) => SetNext(Effective(targetId), null);
     void UpdateTransport()
     {
         var r = Active;
-        var playing = Effective(targetId).Current;
-        var upcoming = Effective(targetId); var next = upcoming.Peek(upcoming.Candidates(lib));
-        NowTitle.Text = playing == null ? "Choose a wallpaper" : Path.GetFileNameWithoutExtension(playing); NowTitle.ToolTip = NowTitle.Text;
+        var playing = targetId == "" && !HasSharedDisplay ? null : Effective(targetId).Current;
+        var upcoming = Effective(targetId); bool available = upcoming != lib || HasSharedDisplay;
+        var next = available ? upcoming.Upcoming(upcoming.Candidates(lib)) : null;
+        bool queued = available && upcoming.Queued != null;
+        DismissNext.Visibility = queued ? Visibility.Visible : Visibility.Collapsed;
+        NextButton.IsEnabled = next != null && !upcoming.Busy;
+        PreviousButton.IsEnabled = available && !upcoming.Busy && (upcoming.History.Count > 0 || next != null);
+        NowTitle.Text = !available ? "Per-display playback" : playing == null ? "Choose a wallpaper" : Path.GetFileNameWithoutExtension(playing); NowTitle.ToolTip = NowTitle.Text;
         SmallImage(Playing, playing); SmallImage(NextImage, next);
-        NextTitle.Text = next == null ? "Playlist empty" : "Next · " + Path.GetFileNameWithoutExtension(next); NextTitle.ToolTip = NextTitle.Text;
-        PlayPause.Content = r.Running ? "\uE769" : "\uE768"; PlayPause.ToolTip = r.Running ? "Pause rotation" : "Start rotation";
-        RotationTitle.Text = Label(12) + (targetId == "" ? "" : "  ·  " + NameOf(targetId));
+        NextStatus.Text = queued ? "QUEUED" : "UP NEXT";
+        NextStatus.Foreground = queued ? Accent : Muted;
+        NextStatus.Visibility = next == null ? Visibility.Collapsed : Visibility.Visible;
+        NextTitle.Text = !available ? "Choose a display" : next == null ? "Playlist empty" : Path.GetFileNameWithoutExtension(next);
+        NextTitle.ToolTip = NextTitle.Text;
+        PlayPause.IsEnabled = ReshuffleButton.IsEnabled = available && !upcoming.Busy;
+        PlayPause.Content = upcoming.Running ? "\uE769" : "\uE768";
+        PlayPause.ToolTip = (upcoming.Running ? "Pause rotation" : "Start rotation") + (upcoming == lib ? " on synced displays" : " on " + NameOf(targetId));
+        System.Windows.Automation.AutomationProperties.SetName(PlayPause, (string)PlayPause.ToolTip);
+        RotationTitle.ToolTip = RotationTitle.Text = Label(12) + (targetId == "" ? "" : "  ·  " + NameOf(targetId));
         double x = r.Randomize ? 125 : 0;
         double from = ModeX.X;
         ModeX.BeginAnimation(TranslateTransform.XProperty, null); ModeX.X = x;
@@ -74,7 +98,7 @@ public partial class MainWindow
         Order.Foreground = r.Randomize ? Muted : Accent; Shuffle.Foreground = r.Randomize ? Accent : Muted;
         UpdateMarked();
     }
-    void ShowTime(object sender, RoutedEventArgs e) { Active.Countdown = !Active.Countdown; UpdateClock(); Save(); }
+    void ShowTime(object sender, RoutedEventArgs e) { var r = Effective(targetId); r.Countdown = !r.Countdown; UpdateClock(); Save(); }
     void UpdateMarked() { EditList.Content = marked.Count > 0 ? $"Use selection ({marked.Count})" : "Playlist  ·  " + Active.Candidates(lib).Count; }
     void Mark(string file)
     {
@@ -94,6 +118,8 @@ public partial class MainWindow
     }
     void EditPlaylist(object sender, RoutedEventArgs e)
     {
+        var session = Active;
+        var display = targetId;
         var files = marked.Count > 0 ? lib.Files.Concat(gallery).Where(marked.Contains).Distinct().ToList() : (Active.Playlist ?? lib.Files).ToList();
         OpenPage("Playlist  ·  " + NameOf(targetId));
         var list = new ListBox { SelectionMode = SelectionMode.Extended, Background = Brushes.Transparent, Foreground = Brushes.White, BorderThickness = new Thickness(0), AllowDrop = true, Height = Math.Max(280, ActualHeight - 320), ItemContainerStyle = new Style(typeof(ListBoxItem)) };
@@ -122,11 +148,20 @@ public partial class MainWindow
             args.Handled = true;
             var dest = ItemsControl.ContainerFromElement(list, (DependencyObject)args.OriginalSource) as ListBoxItem;
             var group = list.SelectedItems.Cast<ListBoxItem>().Select(x => (string)x.Tag).ToHashSet();
-            int index = dest == null ? files.Count : files.IndexOf((string)dest.Tag);
+            if (dest != null && group.Contains((string)dest.Tag)) return;
             var chosen = files.Where(group.Contains).ToList();
-            files.RemoveAll(group.Contains); files.InsertRange(Math.Min(index, files.Count), chosen); Redraw();
+            files.RemoveAll(group.Contains);
+            int index = dest == null ? files.Count : files.IndexOf((string)dest.Tag);
+            if (dest != null && args.GetPosition(dest).Y >= dest.ActualHeight / 2) index++;
+            files.InsertRange(index, chosen); Redraw();
+            foreach (ListBoxItem row in list.Items) row.IsSelected = group.Contains((string)row.Tag);
         };
-        Tabs.Children.Add(Btn("Use entire library", () => { Active.Playlist = null; Finish(); }));
+        bool StillEditing()
+        {
+            if (display == targetId && session == Active && !syncing && !restoring && !session.Busy) return true;
+            ImportStatus.Text = "Display changed or busy. Reopen this playlist."; return false;
+        }
+        Tabs.Children.Add(Btn("Use entire library", () => { if (StillEditing()) { session.Playlist = null; session.OrderAnchor = null; Finish(); } }));
         Tabs.Children.Add(Btn("Remove selected", () => { foreach (var item in list.SelectedItems.Cast<ListBoxItem>().ToList()) files.Remove((string)item.Tag); Redraw(); }));
         Tabs.Children.Add(Btn("Add files", async () =>
         {
@@ -140,16 +175,21 @@ public partial class MainWindow
         }
         var apply = Btn("Save playlist", async () =>
         {
-            if (files.Count == 0) { Section("Choose at least one wallpaper."); return; }
+            if (!StillEditing()) return;
+            if (files.Count == 0) { ImportStatus.Text = "Choose at least one wallpaper."; return; }
             foreach (var f in files) if (!lib.Files.Contains(f)) lib.Files.Add(f);
-            var r = Active; r.Playlist = files.ToList(); r.Randomize = true;
+            var r = session;
+            r.Playlist = files.ToList(); r.OrderAnchor = null; r.QueueNext(null);
             Finish(); Refresh();
-            var initial = r.Current != null && files.Contains(r.Current) ? r.Current : files[0];
-            if (await Change(targetId, initial, syncAll: r == lib)) { r.Running = files.Count > 1; Controls(); Save(); }
+            var initial = r.Randomize && r.Current != null && files.Contains(r.Current) ? r.Current : files[0];
+            if (await Change(display, initial, syncAll: r == lib))
+            {
+                r.Running = files.Count > 1; Controls(); Save();
+            }
         });
         apply.Style = (Style)Resources["Primary"]; Tabs.Children.Add(apply);
         foreach (Button b in Tabs.Children) b.Margin = new Thickness(0, 0, 8, 0);
-        Section("Drag to reorder   ·   Ctrl or Shift selects multiple rows   ·   Save starts shuffle");
+        Section("Drag to reorder   ·   Ctrl or Shift selects multiple rows   ·   " + (session.Randomize ? "Shuffle" : "In order") + (display == "" ? " on all displays" : " on " + NameOf(display)));
         Rows.Children.Add(list);
     }
 }

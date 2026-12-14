@@ -20,6 +20,39 @@ public class Rotation
     public int Curve { get; set; }
     public string FadeColor { get; set; } = "#171821";
     public string? Current { get; set; }
+    public string? Queued { get; set; }
+    public string? OrderAnchor { get; set; }
+    internal void QueueNext(string? file)
+    {
+        Queued = file; Warm = null; Ready = null;
+    }
+    internal string? Upcoming(List<string> pool) => Queued ?? Peek(pool);
+    internal void CommitWallpaper(string file, Library library)
+    {
+        if (Queued == file)
+        {
+            // Resume the ordered list after a one-off pick outside it.
+            var pool = Candidates(library);
+            if (pool.Contains(file)) OrderAnchor = null;
+            else if (Current != null && pool.Contains(Current)) OrderAnchor = Current;
+            Queued = null;
+        }
+        else if (Current != file) OrderAnchor = null;
+        Current = file; Remaining.Remove(file); Reset();
+    }
+    internal void Forget(string file)
+    {
+        if (Queued == file) QueueNext(null);
+        if (OrderAnchor == file) OrderAnchor = null;
+        if (Warm == file) { Warm = null; Ready = null; }
+        Playlist?.RemoveAll(f => f == file); Remaining.RemoveAll(f => f == file);
+        if (History.Contains(file))
+        {
+            var keep = History.Reverse().Where(f => f != file).ToArray();
+            History.Clear();
+            foreach (var path in keep) History.Push(path);
+        }
+    }
     public bool Countdown { get; set; } = true;
     public bool Randomize { get; set; }
     public bool Running { get; set; }
@@ -44,7 +77,12 @@ public class Rotation
     {
         if (pool.Count == 0) return null;
         if (pool.Count == 1) return pool[0];
-        if (!Randomize) return pool[((Current == null ? -1 : pool.IndexOf(Current)) + 1) % pool.Count];
+        if (!Randomize)
+        {
+            int index = pool.IndexOf(Current ?? "");
+            if (index < 0 && OrderAnchor != null) index = pool.IndexOf(OrderAnchor);
+            return pool[(index + 1) % pool.Count];
+        }
         var included = pool.ToHashSet(); Remaining.RemoveAll(f => f == Current || !included.Contains(f));
         if (Remaining.Count == 0)
         {

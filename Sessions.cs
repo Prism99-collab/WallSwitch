@@ -191,12 +191,12 @@ public partial class MainWindow
                 if (!video && isolatedHost == 0 && !testing) _ = PersistPhoto(path, r.Fit);
             }
             if (record && r.Current != null && r.Current != file) { if (r.History.Count >= 64) r.History.Clear(); r.History.Push(r.Current); }
-            r.Current = file; r.Remaining.Remove(file); r.Reset();
+            r.CommitWallpaper(file, lib);
             if (syncAll)
                 foreach (var key in connected.Keys)
                 {
                     var other = lib.Displays[key];
-                    other.Independent = false; other.Running = false; other.Current = file; other.Reset();
+                    other.Independent = false; other.Running = false; other.Current = file; other.QueueNext(null); other.OrderAnchor = null; other.Reset();
                 }
             if (record && !testing) TrackUsage(file);
             if (primary) WallpaperColor(file);
@@ -218,33 +218,52 @@ public partial class MainWindow
     }
     async Task Advance(string? id = null)
     {
-        id ??= targetId;
+        // A synced monitor shows the shared upcoming item.
+        id ??= Effective(targetId) == lib ? "" : targetId;
         if (id != "" && !connected.ContainsKey(id)) return;
         var r = id == "" ? lib : lib.Displays[id];
+        if (r == lib && !HasSharedDisplay) return;
         if (r.Busy || syncing || restoring) return;
         var pool = r.Candidates(lib);
-        while (r.Peek(pool) is string next)
+        var queued = r.Queued;
+        while ((queued ?? r.Peek(pool)) is string next)
         {
             if (await Change(id, next, automatic: true) || syncing || restoring || r.Busy || exiting || id != "" && (!connected.ContainsKey(id) || lib.Displays[id] != r)) return;
+            if (queued != null)
+            {
+                if (r.Queued != queued) return;
+                r.QueueNext(null); queued = null;
+                if (!r.Running) { Controls(); Save(); return; }
+            }
             pool.Remove(next);
+            // Leave the current wallpaper intact when every alternative failed.
+            pool.Remove(r.Current ?? "");
         }
         r.Running = false; Controls(); Save(); Say("No playable wallpapers on " + NameOf(id));
     }
     async void Previous(object s, RoutedEventArgs e)
     {
-        var r = Active;
-        if (r.History.TryPop(out var prior)) await Change(targetId, prior, false);
-        else { var pool = r.Candidates(lib); if (pool.Count > 0) await Change(targetId, pool[(Math.Max(0, pool.IndexOf(r.Current ?? "")) + pool.Count - 1) % pool.Count], false); }
+        var r = Effective(targetId);
+        var id = r == lib ? "" : targetId;
+        if (r.Busy || restoring || syncing || r == lib && !HasSharedDisplay) return;
+        if (r.History.TryPeek(out var prior))
+        {
+            if (await Change(id, prior, false) && r.History.TryPeek(out var top) && top == prior) r.History.Pop();
+        }
+        else { var pool = r.Candidates(lib); if (pool.Count > 0) await Change(id, pool[(Math.Max(0, pool.IndexOf(r.Current ?? "")) + pool.Count - 1) % pool.Count], false); }
     }
     void Reshuffle(object s, RoutedEventArgs e)
     {
-        var r = Active; var previous = r.Peek(r.Candidates(lib)); r.Randomize = true; r.Remaining.Clear();
+        var r = Effective(targetId); r.QueueNext(null); var previous = r.Peek(r.Candidates(lib)); r.Randomize = true; r.Remaining.Clear();
         if (r.Peek(r.Candidates(lib)) == previous && r.Remaining.Count > 1) r.Remaining.Reverse();
         r.Ready = null; r.Warm = null; Controls(); Save(); Reveal(Upcoming);
     }
     async void Toggle(object s, RoutedEventArgs e)
     {
-        var r = Active; var id = targetId;
+        // The panel edits an individual setup. Transport controls follow what is playing.
+        var r = s == Auto ? Active : Effective(targetId);
+        var id = r == lib ? "" : targetId;
+        if (r == lib && !HasSharedDisplay) { Say("Choose a display or sync your displays first."); Controls(); return; }
         if (r.Busy || syncing || restoring) { Controls(); return; }
         if (r.Running) { r.Running = false; r.Left = r.Due - DateTime.UtcNow; }
         else

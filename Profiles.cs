@@ -118,6 +118,9 @@ public partial class MainWindow
                 else if (id == "") EndLive();
                 r.Independent = old.Independent; r.Current = old.Current; r.Running = old.Running;
                 r.Minutes = old.Minutes; r.Randomize = old.Randomize; r.OnlyStars = old.OnlyStars; r.Countdown = old.Countdown;
+                r.QueueNext(old.Queued); r.OrderAnchor = old.OrderAnchor;
+                r.History.Clear();
+                foreach (var item in old.History.Reverse()) r.History.Push(item);
                 r.Playlist = old.Playlist?.ToList(); r.Remaining = old.Remaining.ToList(); r.Reset();
             }
             undo = prior.Screens; applied = true; return true;
@@ -149,7 +152,9 @@ public partial class MainWindow
         {
             var key = name.Text.Trim(); if (key.Length == 0) return;
             if (lib.Scenes.ContainsKey(key) && MessageBox.Show(this, "Replace this saved setup?", key, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
-            lib.Scenes[key] = CaptureScene(); Save(); Profiles();
+            var saved = CaptureScene();
+            foreach (var screen in saved.Screens.Values) screen.QueueNext(null);
+            lib.Scenes[key] = saved; Save(); Profiles();
         }), Text("Includes connected displays, playlists, audio and framing.", 13, Muted)));
         Section("Desktop profiles");
         foreach (var (title, scene) in lib.Scenes)

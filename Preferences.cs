@@ -34,8 +34,9 @@ public partial class MainWindow
         control.VerticalAlignment = VerticalAlignment.Center; control.Margin = new Thickness(20, 0, 0, 0); DockPanel.SetDock(control, Dock.Right); p.Children.Add(control);
         var glyph = Glyph(icon); glyph.Margin = new Thickness(1, 0, 19, 0); glyph.Foreground = Muted; p.Children.Add(glyph);
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        stack.Children.Add(Text(title, 14, Brushes.White, true));
-        var desc = Text(sub, 12, Muted); desc.ToolTip = sub; desc.TextWrapping = TextWrapping.Wrap; desc.Margin = new Thickness(0, 4, 0, 0); stack.Children.Add(desc);
+        var heading = Text(title, 14, Brushes.White, true); heading.ToolTip = title;
+        stack.Children.Add(heading);
+        var desc = Text(sub, 12, Muted); desc.ToolTip = sub; desc.TextWrapping = TextWrapping.Wrap; desc.Margin = new Thickness(0, 4, 0, 0); if (!string.IsNullOrWhiteSpace(sub)) stack.Children.Add(desc);
         p.Children.Add(stack);
         var surface = new Border { Background = PanelBrush, CornerRadius = new CornerRadius(12), Padding = new Thickness(20, 12, 20, 12), Margin = new Thickness(0, 0, 0, 8), Child = p }; surface.SetResourceReference(BackgroundProperty, "Surface"); Rows.Children.Add(surface);
     }
@@ -47,9 +48,19 @@ public partial class MainWindow
     }
     void Choice(string icon, string title, string sub, string[] items, int index, Action<int> update)
     {
-        string Label(int i) => items[Math.Clamp(i, 0, items.Length - 1)] + "     ˅";
-        var b = new Button { Content = Label(index), MinWidth = 146, Background = Ink("#30323F") };
-        b.Click += (_, _) => Options(b, items, i => { b.Content = Label(i); update(i); Playback(); });
+        var label = Text("", 14);
+        label.MaxWidth = 220;
+        void Select(int i)
+        {
+            var value = items[Math.Clamp(i, 0, items.Length - 1)];
+            label.Text = value; label.ToolTip = value;
+        }
+        Select(index);
+        var content = new DockPanel();
+        var arrow = Glyph("\uE70D"); arrow.FontSize = 11; arrow.Margin = new Thickness(12, 0, 0, 0);
+        DockPanel.SetDock(arrow, Dock.Right); content.Children.Add(arrow); content.Children.Add(label);
+        var b = new Button { Content = content, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinWidth = 160, Background = Ink("#30323F") };
+        b.Click += (_, _) => Options(b, items, i => { Select(i); update(i); Playback(); });
         Row(icon, title, sub, b);
     }
     void Launch(string name)
@@ -118,7 +129,7 @@ public partial class MainWindow
                 Row("\uE72E", "Lock screen", "Choose a still image from the library or change Windows Spotlight.", Btn("Personalize", () => Launch("ms-settings:lockscreen")));
                 break;
             case 4:
-                Section("WallSwitch 1.0"); SystemOptions();
+                Section("WallSwitch " + typeof(MainWindow).Assembly.GetName().Version!.ToString(3)); SystemOptions();
                 Row("\uE8B7", "Library health", "Check for missing links, duplicates and unreadable media.", Btn("Check library", Health));
                 Row("\uE9D9", "Diagnostics", "Review connected displays, memory use and recent playback errors.", Btn("Diagnostics", Diagnostics));
                 Row("\uE7F4", "Display settings", "Adjust resolution, scaling and display arrangement in Windows.", Btn("Open settings", () => Launch("ms-settings:display")));
@@ -162,7 +173,12 @@ public partial class MainWindow
             string name = screen.DeviceName;
             var p = new StackPanel { Orientation = Orientation.Horizontal };
             var id = KeyFor(name);
-            if (lib.Displays[id].Independent) p.Children.Add(Btn("Sync", () => { SyncDisplay(id); Displays(this, new()); }));
+            if (id == "") continue;
+            if (lib.Displays[id].Independent)
+            {
+                var sync = Btn("Sync", () => { SyncDisplay(id); Displays(this, new()); });
+                sync.Margin = new Thickness(0, 0, 8, 0); p.Children.Add(sync);
+            }
             p.Children.Add(Btn("Edit rotation", () => { SelectTarget(id); Back(this, new()); }));
             var choose = Btn("Choose file", async () =>
             {
@@ -187,6 +203,7 @@ public partial class MainWindow
         Row("\uE710", "Import files", "Drop files or folders anywhere in WallSwitch.", Text("Ctrl + O", 14, Accent));
         Row("\uE721", "Find a wallpaper", "Search by file name in the current section.", Text("Ctrl + F", 14, Accent));
         Row("\uE76C", "Browse previews", "Choose a wallpaper without changing the desktop.", Text("Left / Right", 14, Accent));
+        Row("\uE893", "Play next", "Queue one wallpaper on the current display or synced group. Clear it with the × next to the thumbnail.", Text("Right-click a card", 14, Accent));
         Row("\uE8FD", "Create a playlist", "Choose a display, select cards, then click Use selection. Drag rows to change their order.", Text("Ctrl + click", 14, Accent));
         Row("\uE7F4", "Multiple displays", "Pin a selection to one screen. Set desktop replaces all pins.", Btn("Displays", () => Displays(this, new())));
         Row("\uE916", "Countdown & transitions", "Customize timing and fades in Wallpaper settings.", Btn("Customize", () => Preferences(2)));
