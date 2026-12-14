@@ -50,6 +50,7 @@ nav{height:var(--top);justify-content:space-between;gap:32px;font-size:.9rem}
 .eyebrow{font-size:.76rem;color:var(--accent);text-transform:uppercase;letter-spacing:.17em;gap:12px}
 .release{width:max-content;text-transform:none;letter-spacing:.025em;color:#e1d7f4;font-size:.82rem;gap:9px;font-weight:500}
 .release span{width:7px;height:7px;border-radius:50%;background:var(--scene-accent);box-shadow:0 0 14px var(--scene-accent)}
+#release-name{font-weight:inherit}
 .release svg{width:13px}
 h1{font-size:clamp(3.6rem,6.1vw,6rem);line-height:1.055;letter-spacing:-.067em;word-spacing:.04em;margin:24px 0 26px -0.055em}
 h1 em{font-family:Georgia,'Times New Roman',serif;font-size:1.17em;font-weight:400;letter-spacing:-.054em;line-height:.99;color:var(--scene-accent);transition:color .55s}
@@ -160,6 +161,14 @@ summary::-webkit-details-marker{display:none}
 summary:after{content:'+';font-size:24px;color:var(--accent);line-height:1}
 details[open] summary:after{content:'−'}
 #download details p{margin:0 0 28px;font-size:1rem}
+#updates summary{flex-wrap:wrap;gap:6px 14px}
+#update-label{margin-right:auto}
+#updates time{font-size:.84rem;font-weight:500;color:#d0cbdc}
+#highlights{overflow-wrap:anywhere}
+#highlights ul{margin:0 0 24px;padding-left:1.3rem;line-height:1.65;color:#e0dbeb}
+#highlights li+li{margin-top:8px}
+#highlights li::marker{color:var(--accent)}
+@media(max-width:520px){#updates time{order:1;width:100%}}
 details a{color:var(--accent)}
 footer{padding-block:42px;border-top:1px solid var(--line);gap:32px;font-size:.875rem;color:#d0cbdc}
 footer .brand{margin-right:auto;color:white;font-size:1.2rem}

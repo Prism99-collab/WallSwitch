@@ -245,3 +245,101 @@ dialog.addEventListener('close', () => {
     video.load();
   }
 });
+
+// Release data is optional. The HTML also works offline from the API, or without JS.
+if ($('#updates')) {
+  const repo = 'Prism99-collab/WallSwitch';
+  const releases = 'https://github.com/' + repo + '/releases/';
+  const downloads = all('a[href*="/latest/download/"]').map(link => ({
+    link, href: link.href, name: link.href.split('/').pop()
+  }));
+  const interval = 10 * 60 * 1000;
+  let nextCheck = 0;
+  let checking = false;
+  let timer;
+
+  function highlights(body) {
+    // Show the introduction and first few changes. Never inject GitHub HTML or links.
+    const fragment = document.createDocumentFragment();
+    const list = document.createElement('ul');
+    const content = body.split(/^#{1,6}\s+(?:install|download|upgrad|checksum|requirements|full changelog)/im)[0];
+    for (const line of content.split(/\r?\n/)) {
+      const text = line.trim().replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*|__|`/g, '');
+      if (!text || /^(?:#|<|---|https?:)/.test(text)) continue;
+      const bullet = /^[-*+]\s+/.test(text);
+      if (!bullet && (fragment.childNodes.length || list.childNodes.length)) continue;
+      const item = document.createElement(bullet ? 'li' : 'p');
+      const copy = text.replace(/^[-*+]\s+/, '');
+      item.textContent = copy.length > 360 ? copy.slice(0, 357) + '…' : copy;
+      (bullet ? list : fragment).append(item);
+      if (list.childNodes.length === 4) break;
+    }
+    if (list.childNodes.length) fragment.append(list);
+    return fragment;
+  }
+
+  function displayRelease(release) {
+    const tag = release?.tag_name;
+    const date = new Date(release?.published_at);
+    const valid = release?.draft === false && release.prerelease === false &&
+      typeof tag === 'string' && /^v?\d+(\.\d+){1,3}$/.test(tag) &&
+      release.html_url === releases + 'tag/' + tag && release.published_at &&
+      Number.isFinite(date.getTime()) && Array.isArray(release.assets);
+    const version = valid ? tag.replace(/^v/, '') : '';
+    $('#release-name').textContent = valid ? 'WallSwitch ' + version : 'Latest release';
+    $('#release-version').textContent = valid ? 'v' + version : 'Latest release';
+    $('#update-label').textContent = valid ? 'What’s new in ' + version : 'What’s new';
+    const time = $('#updates time');
+    time.hidden = !valid;
+    time.dateTime = valid ? date.toISOString() : '';
+    time.textContent = valid ? date.toLocaleDateString('en-US', {dateStyle:'medium', timeZone:'UTC'}) : '';
+    $('#highlights').replaceChildren(highlights(valid && typeof release.body === 'string' ? release.body : ''));
+
+    // Only ever use the trusted paths in the page. Hide unavailable packages.
+    const assets = new Set(valid ? release.assets.filter(a => a?.state === 'uploaded').map(a => a.name) : []);
+    for (const { link, href, name } of downloads) {
+      const missing = valid && !assets.has(name);
+      if (link.closest('.cta')) link.href = missing ? releases + 'latest' : href;
+      else link.hidden = missing;
+    }
+  }
+
+  async function refreshRelease() {
+    clearTimeout(timer);
+    if (document.hidden || checking) return;
+    if (Date.now() < nextCheck) {
+      timer = setTimeout(refreshRelease, nextCheck - Date.now());
+      return;
+    }
+    checking = true;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 7000);
+    nextCheck = Date.now() + interval;
+    try {
+      const response = await fetch('https://api.github.com/repos/' + repo + '/releases/latest', {
+        credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-cache', signal: controller.signal
+      });
+      if (!response.ok) {
+        if (response.status === 403 || response.status === 429) {
+          const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000;
+          const retry = Number(response.headers.get('retry-after')) * 1000;
+          nextCheck = Math.max(nextCheck, reset || 0, Date.now() + (retry || 0));
+        }
+        displayRelease(null);
+      } else {
+        displayRelease(await response.json());
+      }
+    } catch {
+      displayRelease(null);
+      nextCheck = Date.now() + 60000;
+    } finally {
+      clearTimeout(timeout);
+      checking = false;
+      if (!document.hidden) timer = setTimeout(refreshRelease, Math.max(0, nextCheck - Date.now()));
+    }
+  }
+  document.addEventListener('visibilitychange', refreshRelease);
+  window.addEventListener('pageshow', refreshRelease);
+  window.addEventListener('online', refreshRelease);
+  refreshRelease();
+}

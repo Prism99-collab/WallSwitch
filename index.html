@@ -15,8 +15,8 @@
   <link rel="icon" href="assets/app.ico">
   <link rel="preload" href="assets/manrope-750.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/orchid.webp" as="image">
-  <link rel="stylesheet" href="style.css">
-  <script defer src="site.js"></script>
+  <link rel="stylesheet" href="style.css?updates=1">
+  <script defer src="site.js?updates=1"></script>
 </head>
 <body>
 <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
@@ -54,11 +54,11 @@
     <div class="stars" aria-hidden="true"></div>
     <div class="wrap hero">
       <div class="intro">
-        <a class="eyebrow release" href="https://github.com/Prism99-collab/WallSwitch/releases/tag/v1.0.1"><span></span> WallSwitch 1.0.1 <svg><use href="#external"/></svg></a>
+        <a class="eyebrow release" href="https://github.com/Prism99-collab/WallSwitch/releases/latest"><span></span> <strong id="release-name">Latest release</strong> <svg><use href="#external"/></svg></a>
         <h1 id="title">Your desktop,<br><em>in motion.</em></h1>
         <p>Play videos and rotate photos on your Windows desktop. Give each monitor its own playlist or stretch one scene across them all.</p>
         <div class="cta">
-          <a class="button" href="https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.1/WallSwitch-Setup-x64.msi"><svg><use href="#win"/></svg>Download for Windows</a>
+          <a class="button" href="https://github.com/Prism99-collab/WallSwitch/releases/latest/download/WallSwitch-Setup-x64.msi"><svg><use href="#win"/></svg>Download for Windows</a>
           <button class="watch" data-film><span><svg><use href="#play"/></svg></span>Watch preview</button>
         </div>
         <div class="fine">Free for Windows 10 &amp; 11 <span>·</span> <a href="#download">More downloads</a></div>
@@ -149,18 +149,23 @@
   </section>
   <section id="download" aria-labelledby="download-title">
     <div class="wrap chapter">
-      <div class="eyebrow">Windows 10 &amp; 11 · v1.0.1</div>
+      <div class="eyebrow">Windows 10 &amp; 11 · <span id="release-version">Latest release</span></div>
       <h2 id="download-title">Make it yours.</h2>
       <p>Free to install and use. Choose x64 for most Intel and AMD PCs.</p>
       <div class="packages">
-        <a class="button" href="https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.1/WallSwitch-Setup-x64.msi"><svg><use href="#win"/></svg>Download x64</a>
-        <a class="button alt" href="https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.1/WallSwitch-Setup-arm64.msi">ARM64 <svg><use href="#download-icon"/></svg></a>
-        <a class="button alt" href="https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.1/WallSwitch-Setup-x86.msi">x86 <svg><use href="#download-icon"/></svg></a>
+        <a class="button" href="https://github.com/Prism99-collab/WallSwitch/releases/latest/download/WallSwitch-Setup-x64.msi"><svg><use href="#win"/></svg>Download x64</a>
+        <a class="button alt" href="https://github.com/Prism99-collab/WallSwitch/releases/latest/download/WallSwitch-Setup-arm64.msi">ARM64 <svg><use href="#download-icon"/></svg></a>
+        <a class="button alt" href="https://github.com/Prism99-collab/WallSwitch/releases/latest/download/WallSwitch-Setup-x86.msi">x86 <svg><use href="#download-icon"/></svg></a>
       </div>
-      <div class="extra"><a href="https://github.com/Prism99-collab/WallSwitch/releases/tag/v1.0.1">Portable ZIPs &amp; release notes</a><a href="https://github.com/Prism99-collab/WallSwitch/releases/download/v1.0.1/SHA256SUMS.txt">SHA-256 checksums</a></div>
+      <div class="extra"><a href="https://github.com/Prism99-collab/WallSwitch/releases/latest">Portable ZIPs &amp; release notes</a><a href="https://github.com/Prism99-collab/WallSwitch/releases/latest/download/SHA256SUMS.txt">SHA-256 checksums</a></div>
       <div class="details">
+        <details id="updates">
+          <summary><span id="update-label">What’s new</span><time hidden></time></summary>
+          <div id="highlights"></div>
+          <p><a href="https://github.com/Prism99-collab/WallSwitch/releases/latest">Read the latest release notes on GitHub</a></p>
+        </details>
         <details><summary>What do I need to run WallSwitch?</summary><p>Use Windows 10 build 19041 or later, or Windows 11. The installer includes .NET. Studio, custom frame rates and some video formats require <a href="https://ffmpeg.org/download.html">FFmpeg and FFprobe</a> on your PATH.</p></details>
-        <details><summary>What should I expect during installation?</summary><p>Exit any running copy from the tray and open the MSI for your processor. This version is unsigned, so Windows may show an unknown-publisher warning. Verify the file against the published checksums. After installing, open WallSwitch from Start.</p></details>
+        <details><summary>What should I expect during installation?</summary><p>Exit any running copy from the tray and open the MSI for your processor. Windows may show an unknown-publisher warning for unsigned installers. Verify the file against the published checksums. After installing, open WallSwitch from Start.</p></details>
         <details><summary>What happens while I’m gaming?</summary><p>In Performance settings, you can pause playback when a full-screen app takes over or other windows cover a display. Synced screens share one video decoder.</p></details>
         <details><summary>Do my wallpapers stay on my PC?</summary><p>Yes. The library links to your local files. Keep them in place after adding them. Optional online weather and daylight features are off by default.</p></details>
       </div>
