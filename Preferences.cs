@@ -38,6 +38,13 @@ public partial class MainWindow
         stack.Children.Add(heading);
         var desc = Text(sub, 12, Muted); desc.ToolTip = sub; desc.TextWrapping = TextWrapping.Wrap; desc.Margin = new Thickness(0, 4, 0, 0); if (!string.IsNullOrWhiteSpace(sub)) stack.Children.Add(desc);
         p.Children.Add(stack);
+        p.SizeChanged += (_, _) =>
+        {
+            bool compact = p.ActualWidth < 610;
+            DockPanel.SetDock(control, compact ? Dock.Bottom : Dock.Right);
+            control.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+            control.Margin = compact ? new Thickness(0, 10, 0, 0) : new Thickness(20, 0, 0, 0);
+        };
         var surface = new Border { Background = PanelBrush, CornerRadius = new CornerRadius(12), Padding = new Thickness(20, 12, 20, 12), Margin = new Thickness(0, 0, 0, 8), Child = p }; surface.SetResourceReference(BackgroundProperty, "Surface"); Rows.Children.Add(surface);
     }
     void Switch(string icon, string title, string sub, bool value, Action<bool> set)
@@ -73,7 +80,7 @@ public partial class MainWindow
         OpenPage("Settings");
         foreach (var (label, i) in new[] { "General", "Performance", "Wallpaper", "Screensaver", "System", "Appearance" }.Select((v, i) => (v, i)))
         {
-            var b = Btn(label, () => Preferences(i)); b.Margin = new Thickness(0, 0, 8, 0); b.Background = i == tab ? (Brush)Resources["Selection"] : Brushes.Transparent; b.Foreground = i == tab ? Accent : Muted; Tabs.Children.Add(b);
+            var b = Btn(label, () => Preferences(i)); b.Padding = new Thickness(8, 6, 8, 6); b.Margin = new Thickness(0, 0, 6, 0); b.Background = i == tab ? (Brush)Resources["Selection"] : Brushes.Transparent; b.Foreground = i == tab ? Accent : Muted; Tabs.Children.Add(b);
         }
         switch (tab)
         {
@@ -114,7 +121,7 @@ public partial class MainWindow
             case 2:
                 Section("Rotation   ·   " + NameOf(targetId)); TransitionOptions();
                 Switch("\uE916", "Show countdown", "Show time until the next wallpaper in the sidebar and tray tooltip.", Active.Countdown, b => Active.Countdown = b);
-                Switch("\uEB51", "Rotate favorites only", "Keep other wallpapers in your library for manual use.", Active.OnlyStars, b => Active.OnlyStars = b);
+                Switch("\uEB51", "Rotate favorites only", "Keep other wallpapers in your library for manual use.", Active.OnlyStars, b => { Active.OnlyStars = b; CheckEligibility(Active); Controls(); });
                 Choice("\uE8AB", "Crossfade", "Blend the next photo or video over the previous desktop.", new[] { "Off", "Quick · 350 ms", "Soft · 700 ms", "Slow · 1.4 s" }, Array.IndexOf(new[] { 0, 350, 700, 1400 }, lib.Fade), i => lib.Fade = new[] { 0, 350, 700, 1400 }[i]);
                 Section("Framing");
                 Choice("\uEB9F", "Photo fit", "Fill crops edges. Fit preserves the full picture. Stretch changes proportions.", fits, Active.Fit, i => { Active.Fit = i; Poster.Stretch = Stretches[i]; });
@@ -168,7 +175,7 @@ public partial class MainWindow
             box.MouseLeftButtonUp += (_, _) => { if (connected.ContainsKey(key)) { SelectTarget(key); Back(this, new()); } };
             Canvas.SetLeft(box, (640 - all.Width * scale) / 2 + (r.X - all.Left) * scale + 3); Canvas.SetTop(box, (172 - all.Height * scale) / 2 + (r.Y - all.Top) * scale + 3); map.Children.Add(box);
         }
-        Rows.Children.Add(map); DisplayOptions();
+        Rows.Children.Add(new Viewbox { Child = map, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }); DisplayOptions();
         Section("Selected   ·   " + (selected == null ? "No selection" : Path.GetFileNameWithoutExtension(selected)));
         foreach (var screen in screens)
         {
@@ -181,7 +188,7 @@ public partial class MainWindow
                 var sync = Btn("Sync", () => { SyncDisplay(id); Displays(this, new()); });
                 sync.Margin = new Thickness(0, 0, 8, 0); p.Children.Add(sync);
             }
-            p.Children.Add(Btn("Edit rotation", () => { SelectTarget(id); Back(this, new()); }));
+            p.Children.Add(Btn("Edit rotation", () => { SelectTarget(id); Customize(); Back(this, new()); }));
             var choose = Btn("Choose file", async () =>
             {
                 var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Wallpapers|*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.tif;*.tiff;*.jfif;*.mp4;*.mov;*.avi;*.m4v;*.wmv;*.mkv;*.webm;*.gif;*.hevc;*.av1" };
@@ -194,7 +201,7 @@ public partial class MainWindow
             pin.Margin = new Thickness(8, 0, 0, 0); pin.IsEnabled = !busy && selected != null; p.Children.Add(pin);
             Row("\uE7F4", name.Split('\\').Last().Replace("DISPLAY", "Display ") + (screen.Primary ? "   ·   Primary" : "") + "    " + screen.Bounds.Width + " × " + screen.Bounds.Height, (Effective(id).Running ? "Rotating" : "Fixed") + (lib.Displays[id].Independent ? "   ·   Independent" : "   ·   Synced") + "   ·   " + (Path.GetFileNameWithoutExtension(Effective(id).Current) ?? "Windows desktop"), p);
         }
-        Row("\uE8B1", "Sync all displays", "Remove individual pins and return every screen to the shared desktop.", Btn("Unpin all", async () => { if (lib.Current != null) await Change("", lib.Current, syncAll: true); else { undo = Snapshot(); ClearPins(true); Controls(); UpdateGlass(); Save(); } Displays(this, new()); }));
+        Row("\uE8B1", "Sync all displays", "Remove individual pins and return every screen to the shared desktop.", Btn("Unpin all", async () => { if (lib.Current != null) await Change("", lib.Current, syncAll: true); else { undo = CaptureScene(); ClearPins(true); Controls(); UpdateGlass(); Save(); } Displays(this, new()); }));
         Row("\uE713", "Windows display settings", "Identify display numbers or change their arrangement.", Btn("Open settings", () => Launch("ms-settings:display")));
     }
     void Tips(object s, RoutedEventArgs e)

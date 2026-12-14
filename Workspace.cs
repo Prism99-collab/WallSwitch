@@ -144,7 +144,7 @@ public partial class MainWindow
     }
     List<string>? subset;
     string? subsetTitle;
-    IEnumerable<string> BrowseSource() => subset?.Where(lib.Files.Contains) ?? (filter == 4 ? gallery : lib.Files);
+    IEnumerable<string> BrowseSource() => subset?.Where(lib.Files.ToHashSet().Contains) ?? (filter == 4 ? gallery : lib.Files);
     void BrowseSet(string name, IEnumerable<string> set)
     {
         subset = set.Distinct().ToList(); subsetTitle = name; filter = 0; Query.Clear(); Refresh(); Back(this, new());

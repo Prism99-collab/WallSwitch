@@ -30,6 +30,7 @@ public partial class MainWindow : Window
         if (File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.flag"))) Root = Path.Combine(AppContext.BaseDirectory, "Data");
         if (args.FirstOrDefault() == "--clips") { CheckClips(args.Skip(1).ToArray()); return; }
         if (args.Contains("--display-check")) { CheckDisplays(); return; }
+        if (args.Contains("--stability-check")) { CheckStability(); return; }
         if (args.Contains("--stress")) { Stress(); return; }
         if (args.Contains("--startup-check")) { CheckStartup(); return; }
         if (args.Contains("--update-checks")) { CheckUpdates(); return; }
@@ -80,7 +81,9 @@ public partial class MainWindow : Window
             Width = Math.Min(Width, SystemParameters.WorkArea.Width);
             Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         }
-        SizeChanged += (_, _) => LayoutScale.ScaleX = LayoutScale.ScaleY = Math.Min(1, Math.Min(ActualWidth / 1020, ActualHeight / 752));
+        SizeChanged += (_, _) => FitWindow();
+        LibraryPage.SizeChanged += (_, _) => FitWindow();
+        LibraryPage.IsVisibleChanged += (_, _) => FitWindow();
         tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         tray.Text = "WallSwitch";
         tray.DoubleClick += (_, _) => OpenWindow();
@@ -98,6 +101,7 @@ public partial class MainWindow : Window
                 Hide();
                 return;
             }
+            sceneRequest?.Cancel();
             StopRelease();
             foreach (var r in lib.Displays.Values.Append(lib)) { r.Change?.Cancel(); r.ClearWarm(); }
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= ChangedDisplays;
@@ -117,7 +121,7 @@ public partial class MainWindow : Window
         Loaded += (_, _) =>
         {
             Refresh();
-            Say("Drop files or folders here   •   Right-click a card to reorder or remove");
+            Say(lib.RecoveryMessage ?? "Drop files or folders here   •   Right-click a card to reorder or remove");
             StartPlayback();
         };
     }
@@ -193,7 +197,13 @@ public partial class MainWindow : Window
     }
     void ResetTimer() => Active.Reset();
     readonly List<string> gallery = Directory.GetFiles(Assets, "*.jpg").Select(f => Path.GetFileName(f)).ToList();
-    List<string> VisibleFiles() => BrowseSource().Where(f => filter switch { 1 => lib.Hearts.Contains(f), 2 => !Video(f), 3 => Video(f), 4 => !Path.IsPathRooted(f), 5 => Path.IsPathRooted(f), _ => true }).Where(f => Path.GetFileNameWithoutExtension(f).Contains(Query.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+    List<string> VisibleFiles()
+    {
+        var favorites = filter == 1 ? lib.Hearts.ToHashSet() : null;
+        var query = Query.Text.Trim();
+        return BrowseSource().Where(f => filter switch { 1 => favorites!.Contains(f), 2 => !Video(f), 3 => Video(f), 4 => !Path.IsPathRooted(f), 5 => Path.IsPathRooted(f), _ => true })
+            .Where(f => query.Length == 0 || Path.GetFileNameWithoutExtension(f).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
     void Round(object sender, SizeChangedEventArgs e)
     {
         var g = (Grid)sender; double r = g.Name == "Hero" ? 16 : g.Name == "UpcomingFrame" ? 5 : 12;
@@ -202,12 +212,13 @@ public partial class MainWindow : Window
     void Controls()
     {
         if (InBackground && IsLoaded) return;
-        var r = Active;
-        Auto.IsChecked = r.Running;
+        var r = PanelSession;
+        CustomizeButton.Visibility = FollowsGroup ? Visibility.Visible : Visibility.Collapsed;
+        Auto.IsChecked = r.Running && (r != lib || HasSharedDisplay);
         Auto.IsEnabled = (r != lib || HasSharedDisplay) && !r.Busy;
         Auto.ToolTip = r == lib ? "Start or pause rotation on synced displays" : "Start or pause independent rotation on " + NameOf(targetId);
         UpdateTransport();
-        Interval.Text = (Active.Minutes % 60 == 0 ? Active.Minutes / 60 + " hr" : Active.Minutes + " min");
+        Interval.Text = r.Minutes % 60 == 0 ? r.Minutes / 60 + " hr" : r.Minutes + " min";
         UpdateTools();
         Filter.Content = (filter < 4 ? filters[filter] : "Filter") + "   ˅";
         Heart.Content = selected != null && lib.Hearts.Contains(selected) ? "\uEB52" : "\uEB51";
@@ -217,7 +228,11 @@ public partial class MainWindow : Window
         Lock.IsEnabled = !busy && selected != null && !Video(selected);
         Lock.ToolTip = "Choose a still image for the lock screen";
         Stop.Content = targetId == "" ? "Stop live wallpaper" : "Sync with all"; Stop.Visibility = (targetId == "" ? live != null : Active.Independent) ? Visibility.Visible : Visibility.Collapsed;
-        TagLine.Text = selected == null ? "PREVIEW" : selected == Effective(targetId).Current ? "●   APPLIED" : Video(selected) ? "▶   LIVE PREVIEW" : "PREVIEW";
+        int total = targetId == "" ? connected.Count : 1;
+        int matches = targetId == "" ? connected.Keys.Count(id => Effective(id).Current == selected) :
+            Effective(targetId).Current == selected ? 1 : 0;
+        TagLine.Text = selected == null ? "PREVIEW" : matches == 0 ? Video(selected) ? "▶   LIVE PREVIEW" : "PREVIEW" :
+            matches == total ? "●   APPLIED" : $"●   ON {matches} OF {total}";
     }
     void Refresh()
     {
@@ -230,11 +245,12 @@ public partial class MainWindow : Window
         if (selected == lastPreview && selected != null && (Poster.Source != null || previewFile == selected)) { Controls(); PaintCards(); return; }
         Preview();
     }
+    bool ShortWindow;
     long lastScroll;
     void Scrolled(object sender, ScrollChangedEventArgs e)
     {
         if (e.VerticalChange != 0) lastScroll = Environment.TickCount64;
-        if (e.ViewportWidthChange != 0 || e.ViewportHeightChange != 0) ResizeCards(null, null);
+        if (e.ViewportWidthChange != 0 || !ShortWindow && e.ViewportHeightChange != 0) ResizeCards(null, null);
         UpdateCards();
     }
     void ResizeCards(object? s, SizeChangedEventArgs? e)
@@ -244,8 +260,10 @@ public partial class MainWindow : Window
         int cols = Math.Max(3, (int)Math.Floor(width / (lib.TileSize > 0 ? lib.TileSize : lib.Compact ? 155 : 224)));
         columns = cols;
         cardWidth = Math.Floor((width - 2) / cols) - 10;
-        cardHeight = Math.Clamp(Math.Min((cardWidth - 10) * .54, Scroll.ViewportHeight - 53), 65, lib.Compact ? 92 : 150);
+        cardHeight = Math.Clamp(Math.Min((cardWidth - 10) * .54, ShortWindow ? 150 : Scroll.ViewportHeight - 53), 65, lib.Compact ? 92 : 150);
         rowSize = cardHeight + 52;
+        // One scroll range in short windows. Virtualize against the outer viewport.
+        if (ShortWindow) ContentArea.Height = 556 + Math.Max(1, (shownFiles.Count + columns - 1) / columns) * rowSize;
         materialStart = -1; RenderRows();
     }
     readonly Stack<StackPanel> recycledCards = new();
@@ -317,7 +335,7 @@ public partial class MainWindow : Window
             if (acquired) slots.Release();
         }
     }
-    void Choose(string file) { if (selected == file) return; lib.Selected = file; Preview(); Save(); }
+    void Choose(string file) { if (ShortWindow) BodyScroll.ScrollToTop(); if (selected == file) return; lib.Selected = file; Preview(); Save(); }
     string? lastPreview;
     CancellationTokenSource? photoRequest;
     async void Preview()
@@ -329,7 +347,7 @@ public partial class MainWindow : Window
         Controls();
         PaintCards();
         int index = selected == null ? -1 : shownFiles.IndexOf(selected);
-        if (index >= 0 && rowSize > 0)
+        if (!ShortWindow && index >= 0 && rowSize > 0)
         {
             double y = (index / columns) * rowSize;
             if (y < Scroll.VerticalOffset || y + rowSize > Scroll.VerticalOffset + Scroll.ViewportHeight) Scroll.ScrollToVerticalOffset(y);
@@ -370,7 +388,20 @@ public partial class MainWindow : Window
     void Prev(object s, RoutedEventArgs e) => Browse(-1);
     void Next(object s, RoutedEventArgs e) => Browse(1);
     void Favorite(object s, RoutedEventArgs e) { if (selected != null) Star(selected); }
-    void Star(string f) { if (!lib.Files.Contains(f)) lib.Files.Add(f); if (!lib.Hearts.Remove(f)) lib.Hearts.Add(f); Refresh(); Save(); }
+    void CheckEligibility(Rotation r)
+    {
+        r.ClearWarm();
+        if (!r.Running || r.Candidates(lib).Count >= 2) return;
+        r.Running = false; r.Left = default;
+        Say("Rotation paused. Choose at least two eligible wallpapers.");
+    }
+    void Star(string f)
+    {
+        if (!lib.Files.Contains(f)) lib.Files.Add(f);
+        if (!lib.Hearts.Remove(f)) lib.Hearts.Add(f);
+        foreach (var r in lib.Displays.Values.Append(lib).Where(x => x.OnlyStars)) CheckEligibility(r);
+        Refresh(); Save();
+    }
     void Move(string f, int offset)
     {
         int i = lib.Files.IndexOf(f);
@@ -444,9 +475,9 @@ public partial class MainWindow : Window
     void Intervals(object s, RoutedEventArgs e)
     {
         int[] mins = { 1, 5, 10, 15, 30, 60, 120, 360, 720, 1440 };
-        Options(s, mins.Select(m => m < 60 ? m + " min" : m / 60 + " hr").ToArray(), i => { Active.Minutes = mins[i]; ResetTimer(); });
+        Options(s, mins.Select(m => m < 60 ? m + " min" : m / 60 + " hr").ToArray(), i => { Customize(); Active.Minutes = mins[i]; ResetTimer(); });
     }
-    void Mode(object s, RoutedEventArgs e) { Active.Randomize = s == Shuffle; Active.Remaining.Clear(); Active.ClearWarm(); Controls(); Save(); }
+    void Mode(object s, RoutedEventArgs e) { Customize(); Active.Randomize = s == Shuffle; Active.Remaining.Clear(); Active.ClearWarm(); Controls(); Save(); }
     void Add(object s, RoutedEventArgs e)
     {
         var dlg = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Filter = "Wallpapers|*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.tif;*.tiff;*.jfif;*.mp4;*.mov;*.avi;*.m4v;*.wmv;*.mkv;*.webm;*.gif;*.hevc;*.av1|All files|*.*" };

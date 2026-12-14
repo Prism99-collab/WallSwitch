@@ -97,40 +97,62 @@ public partial class MainWindow
         return fallback;
     }
     Scene CaptureScene() => new(Snapshot(), lib.Span, lib.Volume);
-    async Task<bool> UseScene(Scene scene)
+    async Task<bool> UseScene(Scene scene, bool undoing = false)
     {
-        if (restoring || syncing || Sessions().Any(x => x.r.Busy)) return false;
-        var prior = CaptureScene(); bool applied = false;
+        if (exiting || restoring || syncing || lib.Busy || lib.Displays.Values.Any(r => r.Busy)) return false;
+        var prior = CaptureScene();
+        var layers = new Dictionary<string, DesktopHost.Pending>();
+        using var cancellation = new System.Threading.CancellationTokenSource();
+        sceneRequest = cancellation;
         restoring = true;
         try
         {
-            var sources = scene.Screens.Where(p => p.Key == "" || p.Value.Independent && connected.ContainsKey(p.Key))
-                .Select(p => p.Value.Current).OfType<string>().ToArray();
-            var missing = await Task.Run(() => sources.FirstOrDefault(f => !File.Exists(Library.Resolve(f))));
-            if (missing != null) throw new IOException("Locate missing file " + Path.GetFileName(missing));
-            if (exiting) return false;
-            lib.Span = scene.Span; lib.Volume = scene.Volume;
-            // Prepare the new shared surface under existing pins before retiring any of them.
-            foreach (var (id, old) in scene.Screens.OrderBy(x => x.Key == "" ? 1 : x.Value.Independent ? 0 : 2))
+            // Prepare every surface at alpha zero. Keep all current windows and
+            // all session state until even the last decoder has produced a frame.
+            var targets = scene.Screens.Where(x => x.Key == "" || connected.ContainsKey(x.Key))
+                .OrderBy(x => x.Key != "").ToArray();
+            foreach (var (id, desired) in targets)
             {
-                if (id != "" && !connected.ContainsKey(id)) continue;
-                var r = id == "" ? lib : lib.Displays[id];
-                r.Fit = old.Fit; r.VideoFit = old.VideoFit; r.Fps = old.Fps; r.Sound = old.Sound; r.Duration = old.Duration; r.Transition = old.Transition; r.Curve = old.Curve; r.FadeColor = old.FadeColor;
-                if (id != "" && !old.Independent) Unpin(connected[id].DeviceName);
-                else if (old.Current != null) { if (!await Change(id, old.Current, false)) throw new IOException(Status.Text); }
-                else if (id == "") EndLive();
-                r.Independent = old.Independent; r.Current = old.Current; r.Running = old.Running;
-                r.Minutes = old.Minutes; r.Randomize = old.Randomize; r.OnlyStars = old.OnlyStars; r.Countdown = old.Countdown;
-                r.QueueNext(old.Queued); r.OrderAnchor = old.OrderAnchor;
-                r.History.Clear();
-                foreach (var item in old.History.Reverse()) r.History.Push(item);
-                r.Playlist = old.Playlist?.ToList(); r.Remaining = old.Remaining.ToList(); r.Reset();
+                if (id != "" && !desired.Independent || desired.Current == null) continue;
+                var behind = id == "" && connected.Keys.Any(k => !scene.Screens.ContainsKey(k)) ? LastPin() : 0;
+                layers.Add(id, await PrepareLayer(id, desired.Current, desired, scene.Span, behind, cancellation.Token));
             }
-            undo = prior.Screens; applied = true; return true;
+            var primary = connected.FirstOrDefault(x => x.Value.Primary).Key ?? "";
+            if (!layers.ContainsKey(primary)) primary = "";
+            async Task Reveal(string id, DesktopHost.Pending layer)
+            {
+                await layer.Reveal(id == primary ? surface => StageGlass(surface, layer.Path) : null);
+            }
+            await Task.WhenAll(layers.Select(pair => Reveal(pair.Key, pair.Value)));
+            cancellation.Token.ThrowIfCancellationRequested();
+            foreach (var layer in layers.Values) layer.Validate();
+
+            lib.Span = scene.Span; lib.Volume = scene.Volume;
+            foreach (var (id, desired) in targets)
+            {
+                if (layers.TryGetValue(id, out var layer)) InstallLayer(id, layer, desired.Fit);
+                else if (id == "") EndLive();
+                else Unpin(connected[id].DeviceName);
+                var session = id == "" ? lib : lib.Displays[id];
+                session.Restore(desired, undoing);
+            }
+            draftDisplay = null;
+            FinishGlass(true);
+            undo = undoing ? null : prior;
+            if (Effective(primary).Current is string current) WallpaperColor(current);
+            Save();
+            return true;
         }
-        catch (Exception e) { Log("Profile", e.Message); Say(e.Message); lib.Span = prior.Span; lib.Volume = prior.Volume; undo = prior.Screens; return false; }
-        finally { restoring = false; if (applied) Save(); Controls(); SyncPreview(); UpdateGlass(); Playback(); }
+        catch (Exception e) { Log("Profile", e.Message); Say(e.Message); return false; }
+        finally
+        {
+            FinishGlass(false);
+            foreach (var layer in layers.Values) layer.Dispose();
+            sceneRequest = null; restoring = false;
+            if (!exiting) { Controls(); SyncPreview(); UpdateGlass(); Playback(); }
+        }
     }
+    System.Threading.CancellationTokenSource? sceneRequest;
     async void EvaluateRules()
     {
         if (testing || restoring || exiting || syncing || DateTime.UtcNow < nextEvaluation) return;

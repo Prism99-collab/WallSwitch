@@ -1,31 +1,33 @@
 <Window x:Class="WallSwitch.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- UseLayoutRounding="True" SnapsToDevicePixels="True" Title="WallSwitch" Width="1240" Height="854" MinWidth="720" MinHeight="480" WindowStartupLocation="CenterScreen" Background="#111218" Foreground="#F6F6FC" FontFamily="./Assets/#WSManrope500" FontSize="14" AllowDrop="True" Drop="Dropped" Icon="Assets/app.ico" PreviewKeyDown="Keys">
+ UseLayoutRounding="True" SnapsToDevicePixels="True" Title="WallSwitch" Width="1240" Height="854" MinWidth="600" MinHeight="320" WindowStartupLocation="CenterScreen" Background="#111218" Foreground="#F6F6FC" FontFamily="./Assets/#WSManrope500" FontSize="14" AllowDrop="True" Drop="Dropped" Icon="Assets/app.ico" PreviewKeyDown="Keys">
  <WindowChrome.WindowChrome><WindowChrome CaptionHeight="55" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"/></WindowChrome.WindowChrome>
  <Window.Resources><ResourceDictionary Source="Theme.xaml"/></Window.Resources>
  <Grid x:Name="Shell">
- <Grid.LayoutTransform><ScaleTransform x:Name="LayoutScale"/></Grid.LayoutTransform>
  <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition/></Grid.RowDefinitions>
  <Grid Grid.RowSpan="2" IsHitTestVisible="False" ClipToBounds="True"><Grid x:Name="GlassLayers" Margin="-32"><Image x:Name="Backdrop" Stretch="UniformToFill"/><Image x:Name="IncomingGlass" Stretch="UniformToFill" Opacity="0"/></Grid><Border x:Name="Shade" Background="#AE0C0E16"/><Border x:Name="Wash"/></Grid>
  <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Background="{DynamicResource Rail}" TextElement.Foreground="{DynamicResource BodyInk}">
  <Grid Margin="24,0,12,0">
  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
- <Path Data="M0,24 L10,4 Q12,0 15,4 L19,12 L15,20 L13,16 L9,24 Z M14,24 L24,4 Q26,0 29,4 L39,24 L30,24 L26.5,16 L23,24 Z" Fill="{DynamicResource Accent}" VerticalAlignment="Center"/>
- <TextBlock Text="WallSwitch" FontSize="22" VerticalAlignment="Center" FontFamily="{StaticResource Bold}" Margin="10,0"/>
+ <Button x:Name="MenuButton" Visibility="Collapsed" Content="&#xE700;" Style="{StaticResource Icon}" Click="ToggleRail" ToolTip="Library and playback" WindowChrome.IsHitTestVisibleInChrome="True" Margin="0,0,8,0"/>
+ <Path x:Name="Logo" Data="M0,24 L10,4 Q12,0 15,4 L19,12 L15,20 L13,16 L9,24 Z M14,24 L24,4 Q26,0 29,4 L39,24 L30,24 L26.5,16 L23,24 Z" Fill="{DynamicResource Accent}" VerticalAlignment="Center"/>
+ <TextBlock x:Name="Brand" Text="WallSwitch" FontSize="22" VerticalAlignment="Center" FontFamily="{StaticResource Bold}" Margin="10,0"/>
  <Button x:Name="UpdateNotice" Visibility="Collapsed" WindowChrome.IsHitTestVisibleInChrome="True" Click="OpenUpdates"
    Foreground="{DynamicResource Accent}" Background="{DynamicResource Selection}" Margin="6,0,0,0" Height="32" Content="Update available"/>
  </StackPanel>
  <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
  <Button x:Name="WorkspaceButton" Click="Workspace" Background="Transparent" ToolTip="Studio, automation and desktop tools" Content="Workspace" Margin="0,0,8,0"/>
- <Button Click="Add" ToolTip="Add files   Ctrl+O" Margin="0,0,9,0" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="AddLabel" Text="Add files" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button>
+ <Button x:Name="AddButton" Click="Add" ToolTip="Add files   Ctrl+O" Margin="0,0,9,0" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="AddLabel" Text="Add files" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button>
  <Button Click="Displays" Background="Transparent" ToolTip="Manage displays" Padding="10,8"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="DisplayCount"/></StackPanel></Button>
- <Button Style="{StaticResource Icon}" Content="&#xE713;" ToolTip="Settings" Click="Settings" /><Button Style="{StaticResource Icon}" Content="&#xEA80;" ToolTip="Shortcuts and tips" Click="Tips" /><Button Style="{StaticResource Icon}" Content="&#xE712;" ToolTip="More" Click="More" />
+ <Button Style="{StaticResource Icon}" Content="&#xE713;" ToolTip="Settings" Click="Settings" /><Button x:Name="TipsButton" Style="{StaticResource Icon}" Content="&#xEA80;" ToolTip="Shortcuts and tips" Click="Tips" /><Button Style="{StaticResource Icon}" Content="&#xE712;" ToolTip="More" Click="More" />
  <Border Width="1" Height="20" Background="{DynamicResource Rule}" Margin="12,0"/>
  <Button Style="{StaticResource Icon}" Content="&#xE921;" ToolTip="Minimize" Click="Minimize" /><Button Style="{StaticResource Icon}" Content="&#xE922;" ToolTip="Maximize or restore" Click="Maximize" /><Button Style="{StaticResource Icon}" Content="&#xE8BB;" ToolTip="Minimize to system tray" Click="CloseWindow" />
  </StackPanel></Grid></Border>
  <Grid Grid.Row="1" x:Name="LibraryPage">
- <Grid.ColumnDefinitions><ColumnDefinition Width="208"/><ColumnDefinition/></Grid.ColumnDefinitions>
- <Border Background="{DynamicResource Rail}" TextElement.Foreground="{DynamicResource BodyInk}" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource Rule}" Padding="12,16,12,16">
- <DockPanel>
+ <Grid.ColumnDefinitions><ColumnDefinition x:Name="RailWidth" Width="208"/><ColumnDefinition/></Grid.ColumnDefinitions>
+ <Border x:Name="RailShade" Grid.ColumnSpan="2" Panel.ZIndex="1" Background="#66000000" Visibility="Collapsed" MouseDown="CloseRail"/>
+ <Border x:Name="Sidebar" Panel.ZIndex="2" Width="208" HorizontalAlignment="Left" Grid.ColumnSpan="2" Background="{DynamicResource Rail}" TextElement.Foreground="{DynamicResource BodyInk}" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource Rule}" Padding="12,16,12,16">
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+ <DockPanel MinHeight="638">
  <StackPanel x:Name="TransportPanel" DockPanel.Dock="Bottom">
  <Button x:Name="Stop" Content="Stop live wallpaper" Visibility="Collapsed" Click="StopLive" Margin="0,0,0,12"/>
  <Border Background="{DynamicResource Surface}" CornerRadius="12" Padding="12">
@@ -57,16 +59,17 @@
  <StackPanel x:Name="Nav"/>
  <Border Height="1" Margin="10,9" Background="{DynamicResource Rule}"/>
  <Button x:Name="AddFolderButton" Click="Folder" Background="Transparent" HorizontalContentAlignment="Left" Foreground="{DynamicResource Muted}" Padding="12,9"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xED25;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="FolderLabel" Text="Add folder" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button>
- </StackPanel></DockPanel></Border>
- <DockPanel Grid.Column="1" Margin="24,0">
+ </StackPanel></DockPanel></ScrollViewer></Border>
+ <ScrollViewer Grid.Column="1" x:Name="BodyScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+ <DockPanel x:Name="ContentArea" Margin="24,0">
  <DockPanel DockPanel.Dock="Top" Height="52" Margin="0,8,0,0"><Button x:Name="IdentifyButton" Click="Identify" DockPanel.Dock="Right" Content="Identify" FontSize="12" Padding="12,6"/>
  <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"><StackPanel x:Name="TargetStrip" Orientation="Horizontal"/></ScrollViewer></DockPanel>
  <Grid>
- <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition Height="1.65*" MinHeight="336"/><RowDefinition Height="64"/><RowDefinition Height="*" MinHeight="104"/><RowDefinition Height="40"/></Grid.RowDefinitions>
+ <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition x:Name="PreviewRow" Height="1.65*" MinHeight="336"/><RowDefinition Height="64"/><RowDefinition Height="*" MinHeight="104"/><RowDefinition Height="40"/></Grid.RowDefinitions>
  <StackPanel Orientation="Horizontal"><TextBlock VerticalAlignment="Center" x:Name="Heading" MaxWidth="296" TextTrimming="CharacterEllipsis" FontSize="25" FontFamily="{StaticResource Bold}"/><TextBlock VerticalAlignment="Center" x:Name="Count" Margin="12,4,0,0" FontSize="16" Foreground="{DynamicResource Muted}"/></StackPanel>
  <Border Width="220" HorizontalAlignment="Right" Background="{DynamicResource InputFill}" CornerRadius="8" Height="36" Padding="12,0">
  <DockPanel><TextBlock Foreground="{DynamicResource BodyInk}" Text="&#xE721;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><Grid><TextBlock x:Name="Hint" Text="Search library" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/><TextBox x:Name="Query" Background="Transparent" Foreground="{DynamicResource BodyInk}" CaretBrush="{DynamicResource BodyInk}" BorderThickness="0" VerticalContentAlignment="Center" TextChanged="Search"/></Grid></DockPanel></Border>
- <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="18"/><ColumnDefinition Width="294"/></Grid.ColumnDefinitions>
+ <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition x:Name="HeroGap" Width="18"/><ColumnDefinition Width="294"/></Grid.ColumnDefinitions>
  <Grid x:Name="Hero" TextElement.Foreground="White" SizeChanged="Round" Background="#1D1E26">
  <Image x:Name="Poster" Stretch="UniformToFill"/>
  <MediaElement x:Name="Movie" LoadedBehavior="Manual" UnloadedBehavior="Close" IsMuted="True" Stretch="Uniform"/>
@@ -75,7 +78,7 @@
  <TextBlock x:Name="Empty" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
  <Border CornerRadius="8" Padding="11,6" Background="#A8161620" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16"><TextBlock x:Name="TagLine" FontFamily="{StaticResource Bold}" FontSize="12"/></Border>
  <Button x:Name="Heart" Style="{StaticResource Float}" Click="Favorite" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="16" ToolTip="Toggle favorite"/>
- <StackPanel VerticalAlignment="Bottom" Margin="20,0,120,20">
+ <StackPanel x:Name="Caption" VerticalAlignment="Bottom" Margin="20,0,120,20">
  <TextBlock x:Name="TitleText" FontSize="26" FontFamily="{StaticResource Bold}" TextTrimming="CharacterEllipsis"/>
  <TextBlock x:Name="Meta" Foreground="#D9D9E5" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" FontSize="13"/>
  </StackPanel>
@@ -85,7 +88,10 @@
  </StackPanel></Grid>
  <Border x:Name="PlayerPanel" TextElement.Foreground="{DynamicResource BodyInk}" Grid.Column="2" Background="{DynamicResource Surface}" CornerRadius="16" Padding="18,12" BorderThickness="1" BorderBrush="{DynamicResource Rule}">
  <Grid><Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition Height="0.72*"/><RowDefinition/><RowDefinition Height=".25*"/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
- <TextBlock x:Name="RotationTitle" TextTrimming="CharacterEllipsis" Margin="0,0,50,0" Text="Rotation" FontSize="16" VerticalAlignment="Center" FontFamily="{StaticResource Bold}"/>
+ <DockPanel Margin="0,0,50,0">
+ <Button x:Name="CustomizeButton" DockPanel.Dock="Right" Click="CustomizeClick" Content="Customize" FontSize="12" Padding="9,2" Height="30" MinHeight="30" ToolTip="Set up independent playback for this display" Visibility="Collapsed"/>
+ <TextBlock x:Name="RotationTitle" TextTrimming="CharacterEllipsis" Text="Rotation" FontSize="16" VerticalAlignment="Center" FontFamily="{StaticResource Bold}"/>
+ </DockPanel>
  <CheckBox x:Name="Auto" Click="Toggle" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="Start or pause rotation"/>
  <Border Grid.Row="1" Background="{DynamicResource ModeFill}" CornerRadius="8" Height="42" Padding="3"><Grid><Border x:Name="ModeSlide" Width="125" Height="36" HorizontalAlignment="Left" Background="{DynamicResource Selection}" CornerRadius="7"><Border.RenderTransform><TranslateTransform x:Name="ModeX"/></Border.RenderTransform></Border><UniformGrid Columns="2"><Button Background="Transparent" x:Name="Order" Click="Mode" Padding="3" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8FD;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="OrderLabel" Text="In order" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button><Button Background="Transparent" x:Name="Shuffle" Click="Mode" Padding="3" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B1;" FontSize="15" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Margin="0,0,9,0"/><TextBlock x:Name="ShuffleLabel" Text="Shuffle" FontSize="14" VerticalAlignment="Center" /></StackPanel></Button></UniformGrid></Grid></Border>
  <TextBlock x:Name="EveryLabel" Text="Change every" FontSize="14" VerticalAlignment="Center" Grid.Row="2" Foreground="{DynamicResource Muted}"/>
@@ -103,12 +109,12 @@
  </StackPanel>
  <ScrollViewer Margin="-4,0,-10,0" Grid.Row="3" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" x:Name="Scroll" ScrollChanged="Scrolled"><StackPanel><Border x:Name="TopSpace"/><WrapPanel x:Name="Cards"/><Border x:Name="BottomSpace"/></StackPanel></ScrollViewer>
  <TextBlock Grid.Row="4" x:Name="Status" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"/>
- </Grid></DockPanel></Grid>
+ </Grid></DockPanel></ScrollViewer></Grid>
  <Grid Grid.Row="1" x:Name="Page" TextElement.Foreground="{DynamicResource BodyInk}" Visibility="Collapsed" Margin="40,20,40,24">
  <Grid.RowDefinitions><RowDefinition Height="55"/><RowDefinition Height="58"/><RowDefinition/></Grid.RowDefinitions>
  <DockPanel><TextBlock DockPanel.Dock="Right" x:Name="ImportStatus" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12" MaxWidth="420" TextTrimming="CharacterEllipsis"/><Button Style="{StaticResource Icon}" Content="&#xE72B;" ToolTip="Back to library" Foreground="{DynamicResource BodyInk}" Click="Back" /><TextBlock x:Name="PageTitle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="14,0" FontSize="26" FontFamily="{StaticResource Bold}"/></DockPanel>
- <StackPanel x:Name="Tabs" Orientation="Horizontal" Grid.Row="1"/>
+ <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto"><StackPanel x:Name="Tabs" Orientation="Horizontal"/></ScrollViewer>
  <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition x:Name="ProofWidth" Width="0"/><ColumnDefinition/></Grid.ColumnDefinitions>
- <StackPanel x:Name="ProofPanel" Margin="0,8,20,0" ClipToBounds="True"/>
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="ProofPanel" Margin="0,8,12,0"/></ScrollViewer>
  <ScrollViewer x:Name="PageScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Rows" Margin="0,8,12,10"/></ScrollViewer></Grid>
  </Grid></Grid></Window>

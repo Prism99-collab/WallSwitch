@@ -259,16 +259,24 @@ public partial class MainWindow
                         target.Render(w);
                         var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(target));
                         using (var stream = File.Create($"Tools/layout-{scale * 100:0}.png")) png.Save(stream);
+                        Check(w.ActualWidth <= 1920 / scale + 1 && w.ActualHeight <= 1032 / scale + 1, "window exceeds work area " + scale);
+                        Check(!w.ShortWindow || w.Scroll.ScrollableHeight == 0, "nested scroll range");
+                        Check(w.Auto.ActualHeight >= 28 && w.NextButton.FontSize >= 14 && w.FolderLabel.FontSize >= 12, "compact sizing");
+                        Check(w.MenuButton.IsVisible == w.CompactWindow, "library navigation " + scale);
+                        if (w.CompactWindow) { w.ShowRail(true); w.UpdateLayout(); Check(w.Sidebar.IsVisible, "drawer"); }
                         foreach (FrameworkElement el in new FrameworkElement[] { w.Apply, w.Lock, w.PlayPause, w.Scroll, w.Filter, w.EditList, w.Auto, w.Heart, w.Nav, w.Stop, w.AddFolderButton, w.DismissNext, w.NextButton, w.TransportPanel })
                         {
                             var rect = el.TransformToAncestor(w).TransformBounds(new Rect(el.RenderSize));
-                            Check(rect.Left >= -1 && rect.Top >= -1 && rect.Right <= w.ActualWidth + 1 && rect.Bottom <= w.ActualHeight + 1 && rect.Height > 0, $"{el.Name} at {scale} {rect}");
+                            var limit = w.Sidebar.IsAncestorOf(el) ? Math.Max(742, w.ActualHeight) : w.BodyScroll.ExtentHeight + 65;
+                            Check(rect.Left >= -1 && rect.Top >= -1 && rect.Right <= w.ActualWidth + 1 && rect.Bottom <= limit + 1 && rect.Height > 0, $"{el.Name} at {scale} {rect}");
                         }
                         Check(w.AddFolderButton.TranslatePoint(new Point(0, w.AddFolderButton.ActualHeight), w.TransportPanel).Y <= 1, "sidebar overlap " + scale);
                         Check(w.Filter.TranslatePoint(new Point(w.Filter.ActualWidth, 0), w.StudioButton).X <= 1, "collection overlap " + scale);
                         Check(w.NextTitle.TranslatePoint(new Point(w.NextTitle.ActualWidth, 0), w.DismissNext).X <= 1, "queued label overlap " + scale);
+                        if (w.CompactWindow) w.ShowRail(false);
                         Check(w.Apply.TranslatePoint(new Point(0, w.Apply.ActualHeight), w.Lock).Y <= 0, "overlapping apply at " + scale);
                     }
+                    w.Width = 1020; w.Height = 752; await Task.Delay(200); w.UpdateLayout();
                     Check(w.NextTitle.Text == "sample" && w.NextTitle.ActualWidth > 65, "queued filename space");
                     w.ClearNext(w, new());
                     Check(!w.DismissNext.IsVisible && Library.Load().Queued == null, "clear queued wallpaper");
@@ -362,7 +370,7 @@ public partial class MainWindow
                     Check(Library.Load().Files.Count > 0 && File.Exists(config + ".damaged"), "recovery");
                     File.WriteAllText("Tools/rc-checks.txt", "PASS schedule, app override, widgets, languages, metadata, Studio photo/video, transitions, backup recovery");
 
-                    File.WriteAllText("Tools/test.txt", "PASS UI, video, rotation, queued playback, minimum window and simulated 100–200% layouts, six settings tabs, dialog cancellation, duplicate path/name/hash, replacement and diagnostics");
+                    File.WriteAllText("Tools/test.txt", "PASS UI, video, rotation, queued playback, compact window and simulated 100–300% layouts, six settings tabs, dialog cancellation, duplicate path/name/hash, replacement and diagnostics");
                 }
                 catch (Exception e) { File.WriteAllText("Tools/test.txt", e.ToString()); }
                 finally { w.Quit(); }

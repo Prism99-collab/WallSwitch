@@ -175,7 +175,7 @@ public partial class MainWindow
         {
             if (Sessions().Any(x => x.r.Busy) || importing) throw new IOException("Wait until the current change finishes.");
             var raw = File.ReadAllText(d.FileName);
-            var copy = JsonSerializer.Deserialize<Library>(raw) ?? throw new IOException("Invalid backup.");
+            var copy = Library.Deserialize(raw);
             Validate(copy);
             if (MessageBox.Show(this, $"Restore {copy.Files.Count} library entries and restart? A local backup will be saved. Weather and watched folders will be disabled.", "Restore backup", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             copy.Watch = null; copy.Forecast = false; copy.Automation = false; copy.FirstRun = false;
@@ -185,18 +185,49 @@ public partial class MainWindow
         }
         catch (Exception e) { replacing = false; ImportStatus.Text = e.Message; }
     }
-    static void Validate(Library data)
+    internal static void Validate(Library data)
     {
-        if (data.Files.Count == 0 || data.Files.Any(f => !Supported(f)) || data.Style is < -1 or > 4 || data.Language is < 0 or > 2 || data.Shortcut is < 0 or > 3 ||
-            data.Widgets.Any(g => g.Kind is < 0 or > 8) || data.Rules.Any(r => r.Trigger is < 0 or > 5 || r.Days is < 0 or > 2) ||
-            data.Scenes.Values.Any(s => !s.Screens.ContainsKey(""))) throw new IOException("Invalid library or settings.");
+        static bool InvalidFile(string f) => string.IsNullOrWhiteSpace(f) || !Supported(f);
+        static bool BadFiles(List<string>? files) => files == null || files.Any(InvalidFile);
+        static void CheckColor(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length > 32 || value[0] != '#')
+                throw new InvalidDataException("Invalid saved color.");
+            Parse(value);
+        }
+        if (BadFiles(data.Files) || BadFiles(data.Hearts) || BadFiles(data.Recent) ||
+            data.Displays == null || data.Pins == null || data.Scenes == null || data.Rules == null ||
+            data.Widgets == null || data.Looks == null || data.Edits == null || data.Albums == null ||
+            data.Bin == null || data.Plays == null || string.IsNullOrWhiteSpace(data.Font) ||
+            data.Style is < -1 or > 4 || data.Language is < 0 or > 2 || data.Shortcut is < 0 or > 3 ||
+            data.Volume is < 0 or > 100 || data.Albums.Values.Any(BadFiles) || data.Pins.Values.Any(InvalidFile) ||
+            data.Bin.Any(b => b == null || InvalidFile(b.File)) || data.Edits.Values.Any(v => v == null) ||
+            data.Widgets.Any(g => g == null || g.Kind is < 0 or > 8) ||
+            data.Rules.Any(r => r == null || r.Profile == null || r.Condition == null || r.Trigger is < 0 or > 5 || r.Days is < 0 or > 2) ||
+            data.Scenes.Values.Any(s => s?.Screens == null || !s.Screens.ContainsKey("") || s.Volume is < 0 or > 100))
+            throw new InvalidDataException("Invalid library or settings.");
+        var files = data.Files.ToHashSet();
         foreach (var r in data.Displays.Values.Append(data).Concat(data.Scenes.Values.SelectMany(x => x.Screens.Values)))
         {
-            if (r.Queued != null && !data.Files.Contains(r.Queued)) throw new IOException("Queued wallpaper missing from library.");
-            if (r.Fit is < 0 or > 2 || r.VideoFit is < 0 or > 2 || r.Minutes is < 1 or > 1440 || r.Current != null && !Supported(r.Current)) throw new IOException("Invalid display settings.");
-            Parse(r.FadeColor);
+            if (r == null || BadFiles(r.Remaining) || r.Playlist != null && BadFiles(r.Playlist) ||
+                r.Queued != null && !files.Contains(r.Queued) || r.Transition is < 0 or > 6 ||
+                r.Fit is < 0 or > 2 || r.VideoFit is < 0 or > 2 || r.Minutes is < 1 or > 1440 ||
+                r.Current != null && InvalidFile(r.Current)) throw new InvalidDataException("Invalid display settings.");
+            CheckColor(r.FadeColor);
         }
-        Parse(data.Tint); if (data.Buttons != null) Parse(data.Buttons); if (data.Highlights != null) Parse(data.Highlights); foreach (var g in data.Widgets) Parse(g.Color);
+        void Colors(string tint, string? buttons, string? highlights)
+        {
+            CheckColor(tint);
+            if (buttons != null) CheckColor(buttons);
+            if (highlights != null) CheckColor(highlights);
+        }
+        Colors(data.Tint, data.Buttons, data.Highlights);
+        foreach (var look in data.Looks.Values)
+        {
+            if (look == null || look.Style is < 0 or > 4 || string.IsNullOrWhiteSpace(look.Font)) throw new InvalidDataException("Invalid appearance preset.");
+            Colors(look.Tint, look.Buttons, look.Highlights);
+        }
+        foreach (var widget in data.Widgets) CheckColor(widget.Color);
     }
     void Report()
     {

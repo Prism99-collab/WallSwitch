@@ -34,6 +34,19 @@ public partial class MainWindow
     }
     Dictionary<string, Forms.Screen> connected = new();
     string targetId = "";
+    // Playback follows the group until this screen is explicitly customized.
+    string? draftDisplay;
+    bool FollowsGroup => targetId != "" && !Active.Independent && targetId != draftDisplay;
+    Rotation PanelSession => FollowsGroup ? lib : Active;
+    void Customize()
+    {
+        if (!FollowsGroup || Active.Busy) return;
+        Active.Restore(lib.Copy(), false);
+        draftDisplay = targetId;
+        Controls();
+        Say("Choose a wallpaper or start rotation to make " + NameOf(targetId) + " independent.");
+    }
+    void CustomizeClick(object sender, RoutedEventArgs e) => Customize();
     Rotation Active => targetId == "" ? lib : lib.Displays[targetId];
     Rotation Effective(string id) => lib.Displays.TryGetValue(id, out var r) && r.Independent ? r : lib;
     string NameOf(string id) => id == "" ? "All displays" : connected.TryGetValue(id, out var s) ? "Display " + MonitorNumber(s) : "Disconnected";
@@ -74,8 +87,9 @@ public partial class MainWindow
     void SelectTarget(string id)
     {
         if (id != "" && !connected.ContainsKey(id)) return;
+        if (id != targetId) draftDisplay = null;
         targetId = id;
-        if (id != "" && !Active.Independent && !Active.Busy) { Active.Current = lib.Current; }
+        if (FollowsGroup && !Active.Busy) Active.Restore(lib.Copy(), false);
         Movie.Stretch = Stretches[Active.VideoFit]; Poster.Stretch = Stretches[Video(selected) ? Active.VideoFit : Active.Fit];
         Controls(); Reveal(PlayerPanel);
     }
@@ -114,8 +128,9 @@ public partial class MainWindow
     }
     void SyncDisplay(string id)
     {
-        if (!connected.TryGetValue(id, out var screen)) return;
+        if (restoring || !connected.TryGetValue(id, out var screen)) return;
         var r = lib.Displays[id]; r.Change?.Cancel(); r.ClearWarm(); r.Independent = false; r.Running = false; Unpin(screen.DeviceName);
+        if (draftDisplay == id) draftDisplay = null;
         lib.Displays[id] = lib.Copy(); lib.Displays[id].Reset(); Controls(); SyncPreview(); UpdateGlass(); Save();
     }
     async Task Pin(string name, string file)
@@ -125,13 +140,88 @@ public partial class MainWindow
     }
     nint isolatedHost;
     Window? stillCover;
-    readonly SemaphoreSlim presentation = new(1);
     bool syncing, restoring;
     int syncSerial;
 
-    async Task<bool> Change(string id, string file, bool record = true, bool syncAll = false, bool automatic = false)
+    async Task<DesktopHost.Pending> PrepareLayer(string id, string file, Rotation options, bool span, nint behind, CancellationToken ct)
     {
-        if (exiting || id != "" && !connected.ContainsKey(id)) return false;
+        var screen = id == "" ? null : connected[id];
+        var path = Resolve(file);
+        if (!await Task.Run(() => File.Exists(path), ct)) throw new FileNotFoundException("Source file missing.");
+        int fade = lib.Animate && SystemParameters.ClientAreaAnimation ? Math.Clamp(options.Duration < 0 ? lib.Fade : options.Duration, 0, 3000) : 0;
+        bool video = Video(file);
+        var edit = lib.Edits.GetValueOrDefault(file) ?? new Grade();
+        if (edit != new Grade() || options.Fps > 0 || video && Path.GetExtension(path).ToLowerInvariant() is ".webm" or ".gif" or ".mkv")
+            Say("Preparing " + Path.GetFileName(file) + "…");
+        path = await Workshop.Render(path, edit, options.Fps, lib.Hardware, ct);
+        if (!video && screen == null && Path.GetExtension(path).ToLowerInvariant() is not (".jpg" or ".jpeg" or ".bmp" or ".png"))
+            path = await Task.Run(() => Export(path), ct);
+        Window? player = null;
+        void Failed()
+        {
+            if (player == null || exiting) return;
+            if (screen == null && live == player) EndLive();
+            else if (screen != null && pins.GetValueOrDefault(screen.DeviceName) == player) Unpin(screen.DeviceName);
+            else return;
+            var session = id == "" ? lib : lib.Displays[id];
+            session.Current = null;
+            Log("Playback error", "Decoder stopped on " + NameOf(id)); Controls(); Save(); Say("Video playback failed on " + NameOf(id));
+        }
+        var prepared = edit == new Grade() && options.Warm == file ? options.Ready : null;
+        if (!video) prepared ??= await Task.Run(() => Read(path, 0), ct);
+        async Task<DesktopHost.Pending> Open()
+        {
+            ct.ThrowIfCancellationRequested();
+            MediaPlayer? warm = null;
+            if (video && options.Warm == file && options.ReadyVideo?.Source == new Uri(path))
+            {
+                warm = options.ReadyVideo;
+                options.ReadyVideo = null;
+            }
+            Task<DesktopHost.Pending> Prepare(MediaPlayer? decoder) =>
+                DesktopHost.Prepare(path, video ? options.VideoFit : options.Fit, Failed, isolatedHost,
+                    fade, screen, behind, ct, prepared, normalized: true, options: options, span: screen == null && span,
+                    speed: Math.Clamp(edit.Speed, .25, 2), widgets: widgets, takeSpare: TakeSpare, warm: decoder);
+            DesktopHost.Pending host;
+            try { host = await Prepare(warm); }
+            catch (Exception ex) when (warm != null && !ct.IsCancellationRequested)
+            {
+                Log("Preload", ex.Message);
+                host = await Prepare(null);
+            }
+            player = host.Host;
+            return host;
+        }
+        try { return await Open(); }
+        catch (Exception ex) when (video && !ct.IsCancellationRequested && path == Resolve(file))
+        {
+            Log("Video fallback", ex.Message);
+            path = await Workshop.Render(path, edit, options.Fps, false, ct, force: true);
+            return await Open();
+        }
+    }
+    void InstallLayer(string id, DesktopHost.Pending pending, int fit)
+    {
+        var path = pending.Path;
+        if (id != "")
+        {
+            var device = connected[id].DeviceName;
+            Unpin(device, reuse: true);
+            pins[device] = pending.Take(); layers.Insert(0, device);
+            lib.Displays[id].Independent = true;
+            return;
+        }
+        EndLive(reuse: true);
+        if (Video(path)) { live = pending.Take(); lib.ResumeLive = true; }
+        else
+        {
+            stillCover = pending.Take();
+            if (isolatedHost == 0 && !testing) _ = PersistPhoto(path, fit);
+        }
+    }
+    async Task<bool> Change(string id, string file, bool record = true, bool syncAll = false, bool automatic = false, Action? commit = null)
+    {
+        if (exiting || restoring || id != "" && !connected.ContainsKey(id)) return false;
         var r = id == "" ? lib : lib.Displays[id];
         if (automatic && (syncing || restoring)) return false;
         if (id != "" && syncing && !automatic) lib.Change?.Cancel();
@@ -141,73 +231,38 @@ public partial class MainWindow
             syncing = true; serial = ++syncSerial;
             foreach (var other in lib.Displays.Values) { other.Change?.Cancel(); other.ClearWarm(); }
         }
-        if (r.Warm != file) r.ClearWarm();
+        if (r.Warm != file || r.Warming != null) r.ClearWarm();
         r.Change?.Cancel();
         using var cts = new CancellationTokenSource(); r.Change = cts; var ct = cts.Token;
         await r.Gate.WaitAsync();
-        Window? incoming = null;
-        bool locked = false, primary = false;
+        var held = new List<SemaphoreSlim>();
+        bool primary = false;
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             ct.ThrowIfCancellationRequested();
 
-            var screen = id == "" ? null : connected[id]; string path = Resolve(file);
-            if (!await Task.Run(() => File.Exists(path), ct)) throw new FileNotFoundException("Source file missing.");
-            int fade = lib.Animate && SystemParameters.ClientAreaAnimation ? Math.Clamp(r.Duration < 0 ? lib.Fade : r.Duration, 0, 3000) : 0;
-            bool video = Video(file);
-            var edit = lib.Edits.GetValueOrDefault(file) ?? new Grade();
-            bool edited = edit != new Grade();
-            if (edited || r.Fps > 0 || video && Path.GetExtension(path).ToLowerInvariant() is ".webm" or ".gif" or ".mkv") Say("Preparing " + Path.GetFileName(file) + "…");
-            path = await Workshop.Render(path, edit, r.Fps, lib.Hardware, ct);
-            if (!video && screen == null && Path.GetExtension(path).ToLowerInvariant() is not (".jpg" or ".jpeg" or ".bmp" or ".png"))
-                path = await Task.Run(() => Export(path), ct);
-            Window? player = null;
-            void Failed()
-            {
-                if (player == null) return;
-                if (screen == null && live == player) { EndLive(); r.Current = null; }
-                else if (screen != null && pins.GetValueOrDefault(screen.DeviceName) == player) { Unpin(screen.DeviceName); r.Current = null; }
-                else return;
-                Log("Playback error", "Decoder stopped on " + NameOf(id)); Controls(); Save(); Say("Video playback failed on " + NameOf(id));
-            }
-            var prepared = !edited && r.Warm == file ? r.Ready : null;
-            if (!video) prepared ??= await Task.Run(() => Read(path, 0), ct);
-
-            await presentation.WaitAsync(ct);
-            locked = true;
+            // Different screens can fade together. A shared layer must coordinate
+            // with every pin to keep its native z-order and Glass source correct.
+            var locks = id == "" ? connected.Keys.Order().Select(k => lib.Displays[k].Presentation).ToArray() : new[] { r.Presentation };
+            foreach (var gate in locks) { await gate.WaitAsync(ct); held.Add(gate); }
             ct.ThrowIfCancellationRequested();
-            if (exiting || screen != null && lib.Displays[id] != r) return false;
+            if (exiting || id != "" && lib.Displays[id] != r) return false;
+            var screen = id == "" ? null : connected[id];
+            using var incoming = await PrepareLayer(id, file, r, lib.Span, screen == null && !syncAll ? LastPin() : 0, ct);
+            ct.ThrowIfCancellationRequested();
+            if (exiting || id != "" && lib.Displays[id] != r) return false;
             primary = screen?.Primary ?? (syncAll || !pins.ContainsKey(Forms.Screen.PrimaryScreen?.DeviceName ?? ""));
-            var prior = record && !restoring ? Snapshot() : null;
-            async Task<Window> StartHost() => await DesktopHost.Play(path, video ? r.VideoFit : r.Fit, Failed, testHost: isolatedHost, fade: fade, target: screen, behind: screen == null && !syncAll ? LastPin() : 0, token: ct, prepared: prepared,
-                normalized: true, options: r, span: screen == null && lib.Span, speed: Math.Clamp(edit.Speed, .25, 2), widgets: widgets, stage: primary ? surface => StageGlass(surface, path) : null, takeSpare: TakeSpare);
-            try { player = incoming = await StartHost(); }
-            catch (Exception ex) when (video && !ct.IsCancellationRequested && path == Resolve(file))
-            {
-                Log("Video fallback", ex.Message);
-                path = await Workshop.Render(path, edit, r.Fps, false, ct, force: true);
-                player = incoming = await StartHost();
-            }
-            if (exiting || screen != null && lib.Displays[id] != r) return false;
-            if (prior != null) undo = prior;
+            await incoming.Reveal(primary ? surface => StageGlass(surface, incoming.Path) : null);
+            if (exiting || id != "" && lib.Displays[id] != r) return false;
+            if (record) undo = CaptureScene();
             if (primary) FinishGlass(true);
             if (syncAll) ClearPins(false);
-            if (screen != null)
-            {
-                Unpin(screen.DeviceName, reuse: true);
-                pins[screen.DeviceName] = incoming!; layers.Insert(0, screen.DeviceName); incoming = null; r.Independent = true;
-            }
-            else
-            {
-                EndLive(reuse: true);
-                if (video) { live = incoming; lib.ResumeLive = true; }
-                else stillCover = incoming;
-                incoming = null;
-                if (!video && isolatedHost == 0 && !testing) _ = PersistPhoto(path, r.Fit);
-            }
+            InstallLayer(id, incoming, r.Fit);
+            commit?.Invoke();
             if (record && r.Current != null && r.Current != file) { if (r.History.Count >= 64) r.History.Clear(); r.History.Push(r.Current); }
             r.CommitWallpaper(file, lib);
+            if (syncAll || id == draftDisplay) draftDisplay = null;
             if (syncAll)
                 foreach (var key in connected.Keys)
                 {
@@ -216,7 +271,7 @@ public partial class MainWindow
                 }
             if (record && !testing) TrackUsage(file);
             if (primary) WallpaperColor(file);
-            Log(NameOf(id), $"{(video ? "Video" : "Photo")} ready in {elapsed.ElapsedMilliseconds} ms");
+            Log(NameOf(id), $"{(Video(file) ? "Video" : "Photo")} ready in {elapsed.ElapsedMilliseconds} ms");
             Playback(); if (!restoring) Save(); Say(NameOf(id) + "   ·   " + Path.GetFileNameWithoutExtension(file));
             return true;
         }
@@ -225,9 +280,8 @@ public partial class MainWindow
         finally
         {
             if (primary) FinishGlass(false);
-            incoming?.Close();
             if (syncAll && serial == syncSerial) syncing = false;
-            if (locked) presentation.Release();
+            foreach (var gate in held) gate.Release();
             r.Gate.Release();
             if (r.Change == cts) { r.Change = null; if (!exiting && !restoring) { Controls(); SyncPreview(); UpdateGlass(); if (Page.IsVisible && PageTitle.Text == "Displays") Displays(this, new()); } }
         }
@@ -242,6 +296,8 @@ public partial class MainWindow
         if (r.Busy || syncing || restoring) return;
         var pool = r.Candidates(lib);
         var queued = r.Queued;
+        if (pool.Count < 2 && r.Running) { CheckEligibility(r); Controls(); Save(); }
+        if (queued == null && pool.Count == 1 && pool[0] == r.Current) return;
         while ((queued ?? r.Peek(pool)) is string next)
         {
             if (await Change(id, next, automatic: true) || syncing || restoring || r.Busy || exiting || id != "" && (!connected.ContainsKey(id) || lib.Displays[id] != r)) return;
@@ -277,7 +333,7 @@ public partial class MainWindow
     async void Toggle(object s, RoutedEventArgs e)
     {
         // The panel edits an individual setup. Transport controls follow what is playing.
-        var r = s == Auto ? Active : Effective(targetId);
+        var r = s == Auto ? PanelSession : Effective(targetId);
         var id = r == lib ? "" : targetId;
         if (r == lib && !HasSharedDisplay) { Say("Choose a display or sync your displays first."); Controls(); return; }
         if (r.Busy || syncing || restoring) { Controls(); return; }
@@ -310,6 +366,7 @@ public partial class MainWindow
         try { await DesktopHost.ApplyPhoto(path, fit, CancellationToken.None); }
         catch (Exception e) { Log("Shell error", e.Message); Say("Photo visible in WallSwitch. Windows could not save it. " + e.Message); }
     }
+    bool warmingDecoder;
     async Task WarmNext(Rotation r, string file)
     {
         r.ClearWarm();
@@ -317,7 +374,33 @@ public partial class MainWindow
         r.Warming = request; r.Warm = file;
         try
         {
-            if (Video(file) || lib.Edits.ContainsKey(file)) await Workshop.Render(Resolve(file), lib.Edits.GetValueOrDefault(file) ?? new(), r.Fps, lib.Hardware, request.Token);
+            if (Video(file) || lib.Edits.ContainsKey(file))
+            {
+                var path = await Workshop.Render(Resolve(file), lib.Edits.GetValueOrDefault(file) ?? new(), r.Fps, lib.Hardware, request.Token);
+                if (!Video(file) || r.Warming != request || sessionLocked || BatteryPower || warmingDecoder ||
+                    Sessions().Any(x => x.r.ReadyVideo != null)) return;
+                // At most one muted, paused decoder ahead of the rotation deadline.
+                warmingDecoder = true;
+                var video = new MediaPlayer { IsMuted = true };
+                var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void Opened(object? sender, EventArgs e) => ready.TrySetResult();
+                void Failed(object? sender, ExceptionEventArgs e) => ready.TrySetException(e.ErrorException);
+                video.MediaOpened += Opened; video.MediaFailed += Failed;
+                try
+                {
+                    video.Open(new Uri(path)); video.Play();
+                    await ready.Task.WaitAsync(TimeSpan.FromSeconds(3), request.Token);
+                    for (int i = 0; i < 30 && video.Position.TotalMilliseconds < 30; i++) await Task.Delay(25, request.Token);
+                    if (r.Warming != request || video.NaturalVideoWidth == 0 || video.Position.TotalMilliseconds < 30 || r.Busy || exiting) return;
+                    video.Pause(); r.ReadyVideo = video;
+                }
+                finally
+                {
+                    video.MediaOpened -= Opened; video.MediaFailed -= Failed;
+                    if (r.ReadyVideo != video) video.Close();
+                    warmingDecoder = false;
+                }
+            }
             else
             {
                 var image = await Task.Run(() => Read(file, 0), request.Token);

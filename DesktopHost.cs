@@ -65,6 +65,19 @@ internal static class DesktopHost
     [DllImport(U)] static extern nint GetWindow(nint hwnd, uint cmd);
     [StructLayout(LayoutKind.Sequential)] struct RectI { public int X, Y, W, H; }
 
+    internal static nint Lowest(System.Collections.Generic.HashSet<nint> layers)
+    {
+        // Native creation order can differ from fade completion order.
+        if (layers.Count == 0) return 0;
+        var it = layers.GetEnumerator();
+        it.MoveNext();
+        nint last = it.Current;
+        if (layers.Count > 1)
+            for (nint h = GetWindow(last, 2); h != 0; h = GetWindow(h, 2))
+                if (layers.Contains(h)) last = h;
+        return last;
+    }
+
     static void Detach(Window win)
     {
         if (win.Content is not VideoSurface previous) return;
@@ -94,11 +107,34 @@ internal static class DesktopHost
         SetWindowPos(child, 0, 0, 0, 2, 2, 0x14);
     }
 
-    public static async Task<Window> Play(string path, int fit, Action failed, nint testHost = 0, int fade = 0, System.Windows.Forms.Screen? target = null, nint behind = 0, CancellationToken token = default, BitmapImage? prepared = null, Func<VideoSurface, Task<Action<double>?>>? stage = null, bool normalized = false, Rotation? options = null, bool span = false, double speed = 1, WidgetState? widgets = null, Func<Window?>? takeSpare = null)
+    // Preparation creates an invisible layer. Only the owner of a successful
+    // transaction can promote it to a live wallpaper.
+    internal sealed class Pending(Window host, Func<Func<VideoSurface, Task<Action<double>?>>?, Task> reveal, Action validate) : IDisposable
+    {
+        internal Window Host { get; } = host;
+        internal string Path => ((VideoSurface)Host.Content).SourcePath!;
+        internal Task Reveal(Func<VideoSurface, Task<Action<double>?>>? stage = null) => reveal(stage);
+        internal void Validate() => validate();
+        bool committed;
+        internal Window Take() { committed = true; return Host; }
+        public void Dispose() { if (!committed) Host.Close(); }
+    }
+
+    public static async Task<Window> Play(string path, int fit, Action failed, nint testHost = 0, int fade = 0, Rotation? options = null, double speed = 1)
+    {
+        using var pending = await Prepare(path, fit, failed, testHost, fade, options: options, speed: speed);
+        await pending.Reveal();
+        return pending.Take();
+    }
+
+    internal static async Task<Pending> Prepare(string path, int fit, Action failed, nint testHost = 0, int fade = 0,
+        System.Windows.Forms.Screen? target = null, nint behind = 0, CancellationToken token = default,
+        BitmapImage? prepared = null, bool normalized = false, Rotation? options = null, bool span = false,
+        double speed = 1, WidgetState? widgets = null, Func<Window?>? takeSpare = null, MediaPlayer? warm = null)
     {
         if (!normalized && Library.Video(path)) path = await CompatibleVideo.Prepare(path, token).WaitAsync(token);
         token.ThrowIfCancellationRequested();
-        var surface = new VideoSurface(fit, testHost != 0 || target != null);
+        var surface = new VideoSurface(fit, testHost != 0 || target != null, warm);
         surface.SourcePath = path; surface.Span = span; surface.Widgets = widgets;
         var video = surface.Player;
         var spare = takeSpare?.Invoke();
@@ -143,11 +179,27 @@ internal static class DesktopHost
             if (spare == null) win.Show();
             if (Library.Video(path))
             {
-                video.Open(new Uri(path)); video.Play();
-                await ready.Task.WaitAsync(TimeSpan.FromSeconds(12), token); video.SpeedRatio = speed;
+                if (warm == null)
+                {
+                    video.Open(new Uri(path)); video.Play();
+                    await ready.Task.WaitAsync(TimeSpan.FromSeconds(12), token);
+                }
+                else { ready.TrySetResult(); video.Play(); }
+                video.SpeedRatio = speed;
                 // Keep the previous wallpaper until playback actually starts.
-                for (int i = 0; i < 50 && video.Position.TotalMilliseconds < 30; i++) await Task.Delay(60, token);
-                if (video.Position.TotalMilliseconds < 30) throw new IOException("Video stalled before the first frame. Previous wallpaper kept.");
+                // Position is a moving clock. Use one sample per iteration so
+                // a resume or loop cannot invalidate a second threshold check.
+                var deadline = Environment.TickCount64 + 3000;
+                var previous = warm == null ? TimeSpan.Zero : video.Position;
+                while (true)
+                {
+                    if (fault != null) throw fault;
+                    var position = video.Position;
+                    if (position < previous) previous = TimeSpan.Zero;
+                    if ((position - previous).TotalMilliseconds >= 30) break;
+                    if (Environment.TickCount64 >= deadline) throw new IOException("Video stalled before the first frame. Previous wallpaper kept.");
+                    await Task.Delay(20, token);
+                }
                 if (video.NaturalVideoWidth == 0) throw new Exception("No video track available.");
             }
             else
@@ -216,27 +268,38 @@ internal static class DesktopHost
             surface.InvalidateVisual();
             await Rendered(token);
             if (fault != null) throw fault;
-            var progress = stage == null ? null : await stage(surface);
-            token.ThrowIfCancellationRequested();
-            // Once the first pixels are exposed, finish the handoff before another request can retire it.
-            int effect = options?.Transition ?? 0;
-            if (effect == 6) effect = Random.Shared.Next(5);
-            if (effect == 5) fade = 0;
-            if (effect == 2 && options != null) surface.FadeBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(options.FadeColor));
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (true)
+            void Validate()
             {
                 if (fault != null) throw fault;
-                double t = fade <= 0 ? 1 : Math.Min(1, clock.Elapsed.TotalMilliseconds / fade);
-                double mix = options?.Curve switch { 1 => t, 2 => 1 - Math.Pow(1 - t, 3), _ => t * t * (3 - 2 * t) };
-                if (effect is > 0 and < 5) surface.Transition(effect, mix);
-                if (!SetLayeredWindowAttributes(layer, 0, (byte)Math.Round(255 * mix), 2))
-                    throw new Exception("Desktop changed during transition.");
-                progress?.Invoke(mix);
-                if (t >= 1) break;
-                await Task.Delay(14);
+                if (!IsWindow(layer) || GetParent(h) != layer || win.Content != surface)
+                    throw new IOException("Wallpaper surface is no longer available.");
             }
-            return win;
+            async Task Reveal(Func<VideoSurface, Task<Action<double>?>>? stage)
+            {
+                Validate();
+                var progress = stage == null ? null : await stage(surface);
+                token.ThrowIfCancellationRequested();
+                // Once the first pixels are exposed, finish the handoff before another request can retire it.
+                int effect = options?.Transition ?? 0;
+                if (effect == 6) effect = Random.Shared.Next(5);
+                if (effect == 5) fade = 0;
+                if (effect == 2 && options != null) surface.FadeBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(options.FadeColor));
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                while (true)
+                {
+                    if (fault != null) throw fault;
+                    double t = fade <= 0 ? 1 : Math.Min(1, clock.Elapsed.TotalMilliseconds / fade);
+                    double mix = options?.Curve switch { 1 => t, 2 => 1 - Math.Pow(1 - t, 3), _ => t * t * (3 - 2 * t) };
+                    if (effect is > 0 and < 5) surface.Transition(effect, mix);
+                    if (!SetLayeredWindowAttributes(layer, 0, (byte)Math.Round(255 * mix), 2))
+                        throw new Exception("Desktop changed during transition.");
+                    progress?.Invoke(mix);
+                    if (t >= 1) break;
+                    await Task.Delay(14);
+                }
+                Validate();
+            }
+            return new Pending(win, Reveal, Validate);
         }
         catch { win.Close(); throw; }
     }

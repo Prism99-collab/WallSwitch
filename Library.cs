@@ -69,16 +69,25 @@ public class Rotation
     internal readonly System.Threading.SemaphoreSlim Gate = new(1);
     internal System.Threading.CancellationTokenSource? Change;
     internal bool Busy => Change != null;
+    internal readonly System.Threading.SemaphoreSlim Presentation = new(1);
+    internal System.Windows.Media.MediaPlayer? ReadyVideo;
     internal string? Warm;
     internal System.Threading.CancellationTokenSource? Warming;
     internal void ClearWarm()
     {
         Warming?.Cancel();
         Warming = null; Warm = null; Ready = null;
+        ReadyVideo?.Close(); ReadyVideo = null;
     }
     internal System.Windows.Media.Imaging.BitmapImage? Ready;
     public Rotation Copy() => new() { Fps = Fps, Sound = Sound, Transition = Transition, Duration = Duration, Curve = Curve, FadeColor = FadeColor, Current = Current, Randomize = Randomize, OnlyStars = OnlyStars, Minutes = Minutes, VideoFit = VideoFit, Fit = Fit, Countdown = Countdown, Playlist = Playlist?.ToList() };
-    public List<string> Candidates(Library l) => (Playlist ?? l.Files).Where(f => !OnlyStars || l.Hearts.Contains(f)).Distinct().ToList();
+    public List<string> Candidates(Library l)
+    {
+        var files = Playlist ?? l.Files;
+        if (!OnlyStars) return files.Distinct().ToList();
+        var favorites = l.Hearts.ToHashSet();
+        return files.Where(favorites.Contains).Distinct().ToList();
+    }
     public string? Peek(List<string> pool)
     {
         if (pool.Count == 0) return null;
@@ -100,6 +109,23 @@ public class Rotation
     public string? Next(List<string> pool)
     {
         var file = Peek(pool); if (Randomize && file != null) Remaining.Remove(file); return file;
+    }
+    internal void Restore(Rotation source, bool resumeTime)
+    {
+        Fit = source.Fit; VideoFit = source.VideoFit; Fps = source.Fps; Sound = source.Sound;
+        Duration = source.Duration; Transition = source.Transition; Curve = source.Curve; FadeColor = source.FadeColor;
+        Independent = source.Independent; Current = source.Current; Running = source.Running;
+        Minutes = source.Minutes; Randomize = source.Randomize; OnlyStars = source.OnlyStars; Countdown = source.Countdown;
+        Queued = source.Queued; OrderAnchor = source.OrderAnchor;
+        History.Clear();
+        foreach (var item in source.History.Reverse()) History.Push(item);
+        Playlist = source.Playlist?.ToList(); Remaining = source.Remaining.ToList();
+        Reset();
+        if (resumeTime && source.Left > TimeSpan.Zero)
+        {
+            if (Running) Due = DateTime.UtcNow + source.Left;
+            else Left = source.Left;
+        }
     }
     internal void Reset() { Due = DateTime.UtcNow.AddMinutes(Minutes); Left = default; ClearWarm(); }
 }
@@ -137,17 +163,52 @@ public partial class Library : Rotation
     public static string Resolve(string file) => Path.IsPathRooted(file) ? file : Path.Combine(Assets, file);
     public static bool Video(string? file) => Path.GetExtension(file)?.ToLowerInvariant() is ".mp4" or ".m4v" or ".mov" or ".wmv" or ".avi" or ".gif" or ".mkv" or ".webm" or ".hevc" or ".av1";
     public static bool Supported(string file) => Video(file) || Path.GetExtension(file).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".bmp" or ".tif" or ".tiff" or ".webp" or ".jfif";
+    internal static Library Deserialize(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Object ||
+            !document.RootElement.TryGetProperty(nameof(Files), out var entries) || entries.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("Library entries are missing.");
+        return document.RootElement.Deserialize<Library>() ?? throw new InvalidDataException("Invalid settings.");
+    }
     public static Library Load()
     {
-        if (!File.Exists(Config)) return new() { Files = Directory.GetFiles(Assets, "*.jpg").Select(f => Path.GetFileName(f)).OrderBy(f => f != "Ember Ridge.jpg").ToList() };
-        Library l;
-        try { l = JsonSerializer.Deserialize<Library>(File.ReadAllText(Config)) ?? throw new JsonException(); }
-        catch (JsonException) when (File.Exists(Config + ".bak")) { l = JsonSerializer.Deserialize<Library>(File.ReadAllText(Config + ".bak"))!; File.Copy(Config, Config + ".damaged", true); File.Copy(Config + ".bak", Config, true); }
-        l.VideoFit = Math.Clamp(l.VideoFit, 0, 2);
-        l.Fit = Math.Clamp(l.Fit, 0, 2);
-        l.Minutes = Math.Clamp(l.Minutes, 1, 1440);
-        return l;
+        Library Defaults() => new() { Files = Directory.GetFiles(Assets, "*.jpg").Select(f => Path.GetFileName(f)).OrderBy(f => f != "Ember Ridge.jpg").ToList() };
+        Library? TryRead(string path)
+        {
+            if (!File.Exists(path)) return null;
+            try
+            {
+                var data = Deserialize(File.ReadAllText(path));
+                data.VideoFit = Math.Clamp(data.VideoFit, 0, 2);
+                data.Fit = Math.Clamp(data.Fit, 0, 2);
+                data.Minutes = Math.Clamp(data.Minutes, 1, 1440);
+                MainWindow.Validate(data);
+                return data;
+            }
+            catch (Exception e) when (e is JsonException or InvalidDataException or FormatException or ArgumentException or NotSupportedException) { return null; }
+        }
+        var current = TryRead(Config);
+        if (current != null) return current;
+        var backup = TryRead(Config + ".bak");
+        if (!File.Exists(Config) && !File.Exists(Config + ".bak")) return Defaults();
+        // Keep damaged data for manual recovery. Never replace an earlier recovery copy.
+        void Preserve(string file)
+        {
+            if (!File.Exists(file)) return;
+            var copy = file + ".damaged";
+            if (File.Exists(copy)) copy += "-" + Guid.NewGuid().ToString("N");
+            File.Copy(file, copy);
+        }
+        Preserve(Config);
+        if (backup == null) Preserve(Config + ".bak");
+        var recovered = backup ?? Defaults();
+        recovered.RecoveryMessage = backup != null ? "Recovered your saved library from backup." :
+            "Unable to read settings. Damaged files were preserved in the data folder.";
+        if (backup != null) File.Copy(Config + ".bak", Config, true);
+        return recovered;
     }
+    internal string? RecoveryMessage;
     readonly object writeLock = new();
     long saveRevision;
     string? lastSave;
@@ -173,7 +234,7 @@ public partial class Library : Rotation
             lastSave = json;
         }
     }
-    public List<string> Pool() => Files.Where(f => (!OnlyStars || Hearts.Contains(f)) && File.Exists(Resolve(f))).ToList();
+    public List<string> Pool() => Candidates(this).Where(f => File.Exists(Resolve(f))).ToList();
     public static BitmapImage Decode(Stream stream, int width)
     {
         var b = new BitmapImage();

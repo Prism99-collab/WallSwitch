@@ -12,13 +12,14 @@ internal sealed partial class VideoSurface : FrameworkElement
 {
     internal string? SourcePath;
     internal bool Paused { get; set; }
-    public MediaPlayer Player { get; } = new() { IsMuted = true };
+    public MediaPlayer Player { get; }
     readonly int fit;
     internal System.Windows.Media.Imaging.BitmapSource? Still { get; set; }
     readonly Rect[] screens;
 
-    public VideoSurface(int fit, bool isolated)
+    public VideoSurface(int fit, bool isolated, MediaPlayer? warm = null)
     {
+        Player = warm ?? new MediaPlayer { IsMuted = true };
         this.fit = fit;
         screens = isolated ? new[] { new Rect(0, 0, 1, 1) } :
             Forms.Screen.AllScreens.Select(s => new Rect(s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height)).ToArray();

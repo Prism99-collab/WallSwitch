@@ -88,7 +88,9 @@ public partial class MainWindow
                 w.EndLive();
                 w.SelectTarget(keys[0]); lib.Compact = true;
                 // Repeat paths only in this throwaway view to stress row recycling.
-                w.shownFiles = Enumerable.Range(0, 1000).Select(i => lib.Files[i % lib.Files.Count]).ToList();
+                w.shownFiles = Environment.GetCommandLineArgs().Contains("--unique-paths")
+                    ? Enumerable.Range(0, 1000).Select(i => Path.GetFullPath($"photos/p{i}.jpg")).ToList()
+                    : Enumerable.Range(0, 1000).Select(i => lib.Files[i % lib.Files.Count]).ToList();
                 w.ResizeCards(null, null);
                 double maxGap = 0; int stalls = 0, step = 0;
                 var gaps = new System.Collections.Generic.List<long>();

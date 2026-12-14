@@ -12,6 +12,7 @@ function Invoke-WallSwitchCheck([string]$Flag,[string]$File){
 Invoke-WallSwitchCheck '--startup-check' 'Tools/startup-test.txt'
 Invoke-WallSwitchCheck '--update-checks' 'Tools/update-test.txt'
 Invoke-WallSwitchCheck '--test' 'Tools/test.txt'
+Invoke-WallSwitchCheck '--stability-check' 'Tools/stability.txt'
 if($TwoDisplays){
     Invoke-WallSwitchCheck '--display-check' 'Tools/display-test.txt'
     if((Get-Content 'Tools/display-test.txt' -Raw) -notmatch 'PASS failure retention'){throw "Incomplete display checks"}

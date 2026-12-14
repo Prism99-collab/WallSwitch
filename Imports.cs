@@ -115,7 +115,7 @@ public partial class MainWindow
     IEnumerable<Rotation> SavedRotations() => lib.Displays.Values.Append(lib)
         .Concat(lib.Scenes.Values.SelectMany(scene => scene.Screens.Values))
         .Concat(resumeScene?.Screens.Values.AsEnumerable() ?? Enumerable.Empty<Rotation>())
-        .Concat(undo?.Values.AsEnumerable() ?? Enumerable.Empty<Rotation>());
+        .Concat(undo?.Screens.Values.AsEnumerable() ?? Enumerable.Empty<Rotation>());
     void Relink(string old, string file, List<string>? draft = null)
     {
         string Map(string path) => path == old ? file : path;

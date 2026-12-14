@@ -118,8 +118,10 @@ public partial class MainWindow
     {
         if (rowSize <= 0) return;
         int count = (shownFiles.Count + columns - 1) / columns;
-        int start = Math.Clamp((int)(Scroll.VerticalOffset / rowSize) - 1, 0, Math.Max(0, count - 1));
-        int end = Math.Min(count, start + 3 + (int)Math.Ceiling(Scroll.ViewportHeight / rowSize));
+        var offset = ShortWindow ? Math.Max(0, BodyScroll.VerticalOffset - 516) : Scroll.VerticalOffset;
+        var viewport = ShortWindow ? BodyScroll.ViewportHeight : Scroll.ViewportHeight;
+        int start = Math.Clamp((int)(offset / rowSize) - 1, 0, Math.Max(0, count - 1));
+        int end = Math.Min(count, start + 3 + (int)Math.Ceiling(viewport / rowSize));
         if (start == materialStart && end == materialEnd) return;
         int oldStart = materialStart * columns, oldEnd = Math.Min(materialEnd * columns, shownFiles.Count);
         int begin = start * columns, finish = Math.Min(end * columns, shownFiles.Count);

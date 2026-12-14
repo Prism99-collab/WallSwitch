@@ -33,7 +33,7 @@ public partial class MainWindow
         var screen = Forms.Screen.FromHandle(h).Bounds;
         return r.Left <= screen.Left && r.Right >= screen.Right && r.Top <= screen.Top && r.Bottom >= screen.Bottom;
     }
-    nint LastPin() => layers.Count > 0 && pins[layers[^1]].Tag is nint h ? h : 0;
+    nint LastPin() => DesktopHost.Lowest(pins.Values.Select(w => (nint)w.Tag).ToHashSet());
     Window? spareHost;
     long trimAfter;
     Window? TakeSpare()
@@ -73,11 +73,12 @@ public partial class MainWindow
             if (exiting || LayoutKey() == displayLayout) return;
             int generation = ++displayEvent;
             await Task.Delay(900);
-            while ((busy || Sessions().Any(x => x.r.Busy)) && !exiting) await Task.Delay(250);
+            while ((busy || restoring || Sessions().Any(x => x.r.Busy)) && !exiting) await Task.Delay(250);
             if (generation != displayEvent || exiting) return;
             var layout = LayoutKey();
             if (layout == displayLayout) return;
             displayLayout = layout;
+            lib.ClearWarm();
             foreach (var display in lib.Displays.Values) display.ClearWarm();
             ClearPins(false);
             Discover(); await RestoreSessions();
@@ -100,7 +101,7 @@ public partial class MainWindow
         foreach (var (id, r) in Sessions().ToArray())
         {
             if (syncing || restoring || !r.Running || r.Busy) continue;
-            if (hold || blocked) { r.Due += now - lastTick; continue; }
+            if (hold || blocked) { r.ClearWarm(); r.Due += now - lastTick; continue; }
             if (id == "" && connected.Count > 0 && connected.Keys.All(k => lib.Displays[k].Independent)) { r.Due += now - lastTick; continue; }
             if (now >= r.Due) { _ = Advance(id); continue; }
             if ((r.Due - now).TotalSeconds <= 4 && r.Upcoming(r.Candidates(lib)) is string file && file != r.Warm) _ = WarmNext(r, file);
@@ -150,6 +151,7 @@ public partial class MainWindow
         {
             if (exiting) return;
             sessionLocked = args.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock;
+            if (sessionLocked) foreach (var (_, r) in Sessions()) r.ClearWarm();
             Playback();
         });
     }

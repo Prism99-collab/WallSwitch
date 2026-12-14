@@ -71,10 +71,11 @@ public partial class MainWindow
     void ClearNext(object sender, RoutedEventArgs e) => SetNext(Effective(targetId), null);
     void UpdateTransport()
     {
-        var r = Active;
+        var r = PanelSession;
         var playing = targetId == "" && !HasSharedDisplay ? null : Effective(targetId).Current;
         var upcoming = Effective(targetId); bool available = upcoming != lib || HasSharedDisplay;
-        var next = available ? upcoming.Upcoming(upcoming.Candidates(lib)) : null;
+        var pool = upcoming.Candidates(lib);
+        var next = available && (upcoming.Queued != null || pool.Count != 1 || pool[0] != playing) ? upcoming.Upcoming(pool) : null;
         bool queued = available && upcoming.Queued != null;
         DismissNext.Visibility = queued ? Visibility.Visible : Visibility.Collapsed;
         NextButton.IsEnabled = next != null && !upcoming.Busy;
@@ -90,16 +91,18 @@ public partial class MainWindow
         PlayPause.Content = upcoming.Running ? "\uE769" : "\uE768";
         PlayPause.ToolTip = (upcoming.Running ? "Pause rotation" : "Start rotation") + (upcoming == lib ? " on synced displays" : " on " + NameOf(targetId));
         System.Windows.Automation.AutomationProperties.SetName(PlayPause, (string)PlayPause.ToolTip);
-        RotationTitle.ToolTip = RotationTitle.Text = Label(12) + (targetId == "" ? "" : "  ·  " + NameOf(targetId));
+        RotationTitle.Text = FollowsGroup ? "Synced" : targetId == draftDisplay ? "Set up  ·  " + NameOf(targetId) :
+            Label(12) + (targetId == "" ? "" : "  ·  " + NameOf(targetId));
+        RotationTitle.ToolTip = FollowsGroup ? "Playing the shared playlist. Customize to set up this screen separately." : RotationTitle.Text;
         double x = r.Randomize ? 125 : 0;
         double from = ModeX.X;
         ModeX.BeginAnimation(TranslateTransform.XProperty, null); ModeX.X = x;
         if (lib.Animate && SystemParameters.ClientAreaAnimation && Math.Abs(from - x) > 1) ModeX.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(from, x, TimeSpan.FromMilliseconds(185)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
         Order.Foreground = r.Randomize ? Muted : Accent; Shuffle.Foreground = r.Randomize ? Accent : Muted;
-        UpdateMarked();
+        UpdateMarked(r == upcoming ? pool.Count : null);
     }
     void ShowTime(object sender, RoutedEventArgs e) { var r = Effective(targetId); r.Countdown = !r.Countdown; UpdateClock(); Save(); }
-    void UpdateMarked() { EditList.Content = marked.Count > 0 ? $"Use selection ({marked.Count})" : "Playlist  ·  " + Active.Candidates(lib).Count; }
+    void UpdateMarked(int? count = null) { EditList.Content = marked.Count > 0 ? $"Use selection ({marked.Count})" : "Playlist  ·  " + (count ?? PanelSession.Candidates(lib).Count); }
     void Mark(string file)
     {
         if (!marked.Add(file)) marked.Remove(file);
@@ -118,6 +121,7 @@ public partial class MainWindow
     }
     void EditPlaylist(object sender, RoutedEventArgs e)
     {
+        Customize();
         var session = Active;
         var display = targetId;
         var files = marked.Count > 0 ? lib.Files.Concat(gallery).Where(marked.Contains).Distinct().ToList() : (Active.Playlist ?? lib.Files).ToList();
@@ -177,15 +181,29 @@ public partial class MainWindow
         {
             if (!StillEditing()) return;
             if (files.Count == 0) { ImportStatus.Text = "Choose at least one wallpaper."; return; }
-            foreach (var f in files) if (!lib.Files.Contains(f)) lib.Files.Add(f);
-            var r = session;
-            r.Playlist = files.ToList(); r.OrderAnchor = null; r.QueueNext(null);
-            Finish(); Refresh();
-            var initial = r.Randomize && r.Current != null && files.Contains(r.Current) ? r.Current : files[0];
-            if (await Change(display, initial, syncAll: r == lib))
+            var draft = files.Distinct().ToList();
+            var initial = session.Randomize && session.Current != null && draft.Contains(session.Current) ? session.Current : draft[0];
+            // No playlist, queue or library mutation until the new layer is visible.
+            Tabs.IsEnabled = list.IsEnabled = false;
+            try
             {
-                r.Running = files.Count > 1; Controls(); Save();
+                if (!await Change(display, initial, syncAll: session == lib, commit: () =>
+                {
+                    var known = lib.Files.ToHashSet();
+                    foreach (var f in draft) if (known.Add(f)) lib.Files.Add(f);
+                    session.Playlist = draft;
+                    session.OrderAnchor = null; session.QueueNext(null);
+                    session.Remaining.Clear(); session.OnlyStars = false; session.Running = draft.Count > 1;
+                }))
+                {
+                    ImportStatus.Text = "Playlist unchanged. " + Status.Text;
+                    return;
+                }
+                marked.Clear();
+                if (Rows.Children.Contains(list)) Back(this, new());
+                Refresh();
             }
+            finally { Tabs.IsEnabled = list.IsEnabled = true; }
         });
         apply.Style = (Style)Resources["Primary"]; Tabs.Children.Add(apply);
         foreach (Button b in Tabs.Children) b.Margin = new Thickness(0, 0, 8, 0);

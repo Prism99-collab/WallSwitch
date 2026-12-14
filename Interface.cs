@@ -44,6 +44,7 @@ public partial class MainWindow
         int generation = 0;
         view.PreviewMouseWheel += (_, e) =>
         {
+            if (view == BodyScroll && Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
             if (!lib.Animate || !SystemParameters.ClientAreaAnimation || view.ScrollableHeight <= 0) return;
             e.Handled = true;
             double current = view.VerticalOffset;
@@ -61,14 +62,68 @@ public partial class MainWindow
         void Slide(double y) { if (lib.Animate && SystemParameters.ClientAreaAnimation || y == 0) t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(y, TimeSpan.FromMilliseconds(145)) { EasingFunction = new QuadraticEase() }); }
         el.MouseEnter += (_, _) => Slide(-2); el.MouseLeave += (_, _) => Slide(0);
     }
+    bool CompactWindow => ActualWidth < 960;
+    void ToggleRail(object sender, RoutedEventArgs e) => ShowRail(!Sidebar.IsVisible);
+    void CloseRail(object sender, MouseButtonEventArgs e) => ShowRail(false);
+    void ShowRail(bool open)
+    {
+        Sidebar.Visibility = !CompactWindow || open ? Visibility.Visible : Visibility.Collapsed;
+        RailShade.Visibility = CompactWindow && open ? Visibility.Visible : Visibility.Collapsed;
+        Sidebar.SetResourceReference(Border.BackgroundProperty, CompactWindow ? "PopupFill" : "Rail");
+    }
+    void FitWindow()
+    {
+        if (!IsInitialized || ActualWidth <= 0) return;
+        var narrow = CompactWindow;
+        var small = ActualWidth < 780 || ActualWidth < 920 && UpdateNotice.Visibility == Visibility.Visible;
+        RailWidth.Width = new GridLength(narrow ? 0 : 208);
+        MenuButton.Visibility = narrow && LibraryPage.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+        Brand.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
+        Logo.Visibility = small && UpdateNotice.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        TipsButton.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
+        AddLabel.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
+        WorkspaceButton.Padding = new Thickness(small ? 5 : 12, 6, small ? 5 : 12, 6);
+        ShowRail(false);
+        double h = LibraryPage.ActualHeight;
+        bool wasShort = ShortWindow;
+        ShortWindow = h < 688;
+        PreviewRow.Height = ShortWindow ? new GridLength(336) : new GridLength(1.65, GridUnitType.Star);
+        BodyScroll.VerticalScrollBarVisibility = ShortWindow ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        Scroll.VerticalScrollBarVisibility = ShortWindow ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Visible;
+        if (!ShortWindow) ContentArea.Height = h;
+        if (ShortWindow != wasShort) { Scroll.ScrollToTop(); BodyScroll.ScrollToTop(); ResizeCards(null, null); }
+        ContentArea.Margin = new Thickness(small ? 14 : 24, 0, small ? 14 : 24, 0);
+        HeroGap.Width = new GridLength(small ? 12 : 18);
+        Heading.MaxWidth = small ? 245 : 296;
+        Caption.Margin = small ? new Thickness(14, 0, 14, 68) : new Thickness(20, 0, 120, 20);
+        TitleText.FontSize = small ? 20 : 26;
+        Page.Margin = narrow ? new Thickness(14, 4, 14, 10) : new Thickness(40, 20, 40, 24);
+        ImportStatus.MaxWidth = small ? 230 : 420;
+    }
     void Setup()
     {
         InitTransport(); glassTimer.Tick += (_, _) => DrawGlass(false); IsVisibleChanged += (_, _) => RefreshVisibility();
         Palette();
         SmoothWheel(PageScroll);
+        SmoothWheel(BodyScroll);
+        BodyScroll.ScrollChanged += (_, e) =>
+        {
+            if (!ShortWindow || e.OriginalSource != BodyScroll) return;
+            if (e.VerticalChange != 0) lastScroll = Environment.TickCount64;
+            UpdateCards();
+        };
         Scroll.PreviewMouseWheel += (_, e) =>
         {
-            if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return; e.Handled = true;
+            if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+            {
+                if (ShortWindow)
+                {
+                    BodyScroll.ScrollToVerticalOffset(BodyScroll.VerticalOffset - e.Delta * .8);
+                    e.Handled = true;
+                }
+                return;
+            }
+            e.Handled = true;
             lib.TileSize = Math.Clamp((lib.TileSize > 0 ? lib.TileSize : 224) + Math.Sign(e.Delta) * 36, 144, 440); Refresh(); Save();
         };
         for (int i = 0; i < 3; i++)
@@ -77,7 +132,7 @@ public partial class MainWindow
             var line = new StackPanel { Orientation = Orientation.Horizontal };
             var drawing = new System.Windows.Shapes.Path { Data = Geometry.Parse(new[] { "M0,2 H16 V13 H0 Z M4,0 V15 M12,0 V15", "M0,2 H16 V13 H0 Z M3,5 H13 V10 H3 Z", "M0,2 H16 V13 H0 Z M3,5 L13,10 M3,10 L13,5" }[i]), Stroke = Brushes.White, StrokeThickness = 1.1, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
             line.Children.Add(drawing); line.Children.Add(Text(fits[i], 12));
-            var b = Btn(line, () => { if (Video(selected)) Active.VideoFit = index; else Active.Fit = index; Poster.Stretch = Stretches[Video(selected) ? Active.VideoFit : Active.Fit]; Movie.Stretch = Stretches[Active.VideoFit]; Reveal(Hero); Controls(); Save(); Say("Preview updated. Apply to save this framing to your desktop."); });
+            var b = Btn(line, () => { Customize(); if (Video(selected)) Active.VideoFit = index; else Active.Fit = index; Poster.Stretch = Stretches[Video(selected) ? Active.VideoFit : Active.Fit]; Movie.Stretch = Stretches[Active.VideoFit]; Reveal(Hero); Controls(); Save(); Say("Preview updated. Apply to save this framing to your desktop."); });
             b.Height = 36; b.Padding = new Thickness(2); b.Margin = new Thickness(2, 0, 2, 0);
             b.ToolTip = new[] { "Crop edges to cover the display", "Show the complete frame", "Scale each axis independently" }[i]; FitButtons.Children.Add(b);
         }
@@ -87,7 +142,7 @@ public partial class MainWindow
             var count = Text("", 12, Muted); DockPanel.SetDock(count, Dock.Right); dock.Children.Add(count);
             dock.Children.Add(Glyph(new[] { "\uE80A", "\uEB51", "\uEB9F", "\uE714", "\uE8B9", "\uE898" }[i]));
             dock.Children.Add(Text(titles[i], 13));
-            var b = Btn(dock, () => { subset = null; subsetTitle = null; filter = i; Query.Clear(); Refresh(); Reveal(Cards); });
+            var b = Btn(dock, () => { subset = null; subsetTitle = null; filter = i; ShowRail(false); Query.Clear(); Refresh(); Reveal(Cards); });
             b.Tag = i; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Height = 40; b.Padding = new Thickness(11, 0, 9, 0); b.Margin = new Thickness(0, 1, 0, 1);
             Nav.Children.Add(b);
         }
@@ -95,11 +150,16 @@ public partial class MainWindow
     void UpdateNav()
     {
         Heading.Text = subsetTitle ?? Label(filter);
+        var favorites = lib.Hearts.ToHashSet();
+        var videos = lib.Files.Count(Video);
         foreach (Button b in Nav.Children)
         {
             int i = (int)b.Tag;
-            int n = lib.Files.Count(f => i switch { 1 => lib.Hearts.Contains(f), 2 => !Video(f), 3 => Video(f), 4 => !Path.IsPathRooted(f), 5 => Path.IsPathRooted(f), _ => true });
-            if (i == 4) n = gallery.Count;
+            int n = i switch
+            {
+                1 => lib.Files.Count(favorites.Contains), 2 => lib.Files.Count - videos, 3 => videos,
+                4 => gallery.Count, 5 => lib.Files.Count(Path.IsPathRooted), _ => lib.Files.Count
+            };
             var p = (DockPanel)b.Content; ((TextBlock)p.Children[0]).Text = n.ToString();
             ((TextBlock)p.Children[1]).Foreground = i == filter ? Accent : Muted;
             b.Background = i == filter ? (Brush)Resources["Selection"] : Brushes.Transparent;
@@ -110,7 +170,7 @@ public partial class MainWindow
         FitLabel.Text = Video(selected) ? Label(21) : Label(20);
         for (int i = 0; i < 3; i++)
         {
-            var b = (Button)FitButtons.Children[i]; bool active = i == (Video(selected) ? Active.VideoFit : Active.Fit);
+            var b = (Button)FitButtons.Children[i]; bool active = i == (Video(selected) ? PanelSession.VideoFit : PanelSession.Fit);
             b.Background = active ? (Brush)Resources["Selection"] : ControlFill;
             ((System.Windows.Shapes.Path)((StackPanel)b.Content).Children[0]).Stroke = active ? Accent : Muted;
         }
@@ -127,6 +187,7 @@ public partial class MainWindow
     async void Skip(object s, RoutedEventArgs e) => await Advance();
     void Keys(object s, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && RailShade.IsVisible) { ShowRail(false); e.Handled = true; return; }
         if (e.Key == Key.Escape) { if (Page.IsVisible) Back(this, new()); else Query.Clear(); return; }
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.O) { Add(this, new()); return; }
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F) { Back(this, new()); Query.Focus(); return; }

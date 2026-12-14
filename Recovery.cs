@@ -12,7 +12,7 @@ namespace WallSwitch;
 
 public partial class MainWindow
 {
-    Dictionary<string, Rotation>? undo;
+    Scene? undo;
     Dictionary<string, Rotation> Snapshot() => lib.Displays.Append(new("", lib)).ToDictionary(x => x.Key, x =>
     {
         var source = x.Value;
@@ -28,36 +28,7 @@ public partial class MainWindow
     async void UndoChange()
     {
         if (undo == null || restoring || syncing || lib.Busy || lib.Displays.Values.Any(x => x.Busy)) { Say("No change ready to undo."); return; }
-        var previous = undo;
-        restoring = true;
-        try
-        {
-            foreach (var (key, old) in previous.OrderBy(x => x.Key == ""))
-            {
-                if (key != "" && !connected.ContainsKey(key)) continue;
-                Rotation current = key == "" ? lib : lib.Displays[key];
-                if ((key == "" || old.Independent) && old.Current != null &&
-                   (current.Current != old.Current || current.Independent != old.Independent || current.Fit != old.Fit || current.VideoFit != old.VideoFit))
-                {
-                    var fits = (current.Fit, current.VideoFit);
-                    current.Fit = old.Fit; current.VideoFit = old.VideoFit;
-                    if (!await Change(key, old.Current, false)) { (current.Fit, current.VideoFit) = fits; return; }
-                }
-                if (key == "" && old.Current == null) EndLive();
-                if (key != "" && !old.Independent) Unpin(connected[key].DeviceName);
-                current.Current = old.Current; current.Independent = old.Independent;
-                current.Playlist = old.Playlist; current.Minutes = old.Minutes;
-                current.Randomize = old.Randomize; current.OnlyStars = old.OnlyStars;
-                current.Transition = old.Transition; current.Duration = old.Duration; current.Fps = old.Fps; current.Sound = old.Sound; current.Curve = old.Curve; current.FadeColor = old.FadeColor; current.Fit = old.Fit; current.VideoFit = old.VideoFit; current.Countdown = old.Countdown;
-                current.Queued = old.Queued; current.OrderAnchor = old.OrderAnchor;
-                current.Remaining = old.Remaining; current.History.Clear();
-                foreach (var f in old.History.Reverse()) current.History.Push(f);
-                current.Reset(); current.Running = old.Running;
-                if (old.Running) current.Due = DateTime.UtcNow + old.Left; else current.Left = old.Left;
-            }
-            undo = null; Say("Restored previous display assignments.");
-        }
-        finally { restoring = false; Playback(); Controls(); SyncPreview(); UpdateGlass(); Save(); }
+        if (await UseScene(undo, undoing: true)) Say("Restored previous display assignments.");
     }
 
     readonly Queue<string> recent = new();

@@ -19,7 +19,7 @@ public partial class MainWindow
     }
     void StopLive(object s, RoutedEventArgs e)
     {
-        if (busy) return;
+        if (busy || restoring || syncing) return;
         if (targetId != "") { SyncDisplay(targetId); return; }
         lib.Change?.Cancel(); lib.ClearWarm(); EndLive(); lib.Current = null; lib.Running = false; UpdateGlass(); Controls(); SyncPreview(); Save(); Say("Video stopped. Rotation paused.");
     }

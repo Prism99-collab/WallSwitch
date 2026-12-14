@@ -122,7 +122,8 @@ public partial class MainWindow
     void PaintUpdate()
     {
         bool available = offer != null;
-        UpdateNotice.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        var visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        if (UpdateNotice.Visibility != visibility) { UpdateNotice.Visibility = visibility; FitWindow(); }
         UpdateNotice.Content = installing ? $"Updating · {percent}%" : "Update available";
         if (trayUpdate != null) trayUpdate.Text = available ? $"Update to {offer!.Version}" : "Check for updates";
         if (updateAction == null) return;

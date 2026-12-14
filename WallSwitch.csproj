@@ -4,7 +4,7 @@
 <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
 <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms>
 <Nullable>enable</Nullable>
-<ApplicationManifest>app.manifest</ApplicationManifest><Version>1.1.1</Version>
+<ApplicationManifest>app.manifest</ApplicationManifest><Version>1.1.2</Version>
 <Company>Prism99-collab</Company><Authors>Prism99-collab</Authors>
 <Copyright>Copyright © 2026 Prism99-collab. All rights reserved.</Copyright>
 <Description>WallSwitch desktop wallpaper manager</Description><ApplicationIcon>Assets/app.ico</ApplicationIcon>
